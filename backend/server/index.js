@@ -63,6 +63,14 @@ app.get('/api', (req, res) => {
   })
 })
 
+// UptimeRobot Ping Health Check (public, no DB query)
+app.get('/api/ping', (req, res) => {
+  res.status(200).json({
+    success: true,
+    message: 'TaskFlow Android backend is alive!'
+  })
+})
+
 // Root Route
 app.get('/', (req, res) => {
   res.send('TaskFlow Backend is running 🚀')
