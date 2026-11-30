@@ -1,0 +1,38 @@
+package com.joegodwin.taskflow
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.Modifier
+import androidx.navigation.compose.rememberNavController
+import com.joegodwin.taskflow.core.auth.DataStoreTokenStorage
+import com.joegodwin.taskflow.core.network.RetrofitClient
+import com.joegodwin.taskflow.core.navigation.TaskFlowNavGraph
+import com.joegodwin.taskflow.ui.theme.TaskFlowTheme
+
+/**
+ * Single-activity entry point for the TaskFlow application.
+ *
+ * Hosts the root [TaskFlowNavGraph] which manages all auth and main-app navigation.
+ * Initializes Retrofit with token storage at startup.
+ */
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        RetrofitClient.initialize(DataStoreTokenStorage(applicationContext))
+        setContent {
+            TaskFlowTheme {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background
+                ) {
+                    val navController = rememberNavController()
+                    TaskFlowNavGraph(navController = navController)
+                }
+            }
+        }
+    }
+}

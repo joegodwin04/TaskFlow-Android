@@ -1,0 +1,10 @@
+<resources>
+    <!--
+        Bridge theme that hands off immediately to Compose.
+        Using android:Theme.Material.NoActionBar (a dark theme) prevents a white
+        flash before Compose's dark colour scheme is applied.
+        NoActionBar ensures we control the entire window ourselves via
+        WindowCompat.setDecorFitsSystemWindows().
+    -->
+    <style name="Theme.TaskFlow" parent="android:Theme.Material.NoActionBar" />
+</resources>
