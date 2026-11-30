@@ -1,4 +1,4 @@
-﻿# Gradle
+# Gradle
 .gradle/
 build/
 **/build/
@@ -30,6 +30,14 @@ signing.properties
 *.pem
 .env
 .env.*
+!.env.example
+
+# Node.js backend dependencies & local SQLite databases
+node_modules/
+**/node_modules/
+*.sqlite
+*.sqlite3
+*.db
 
 # Operating system files
 Thumbs.db
@@ -38,3 +46,7 @@ Thumbs.db
 # Logs
 *.log
 hs_err_pid*
+
+*.sqlite
+
+*.sqlite
