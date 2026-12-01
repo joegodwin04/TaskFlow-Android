@@ -187,4 +187,10 @@ TaskFlow Android is a **working debug build under active development**.
 
 ## License
 
-No license has been specified yet. All rights reserved.
+TaskFlow Android is an open-source project distributed under the **MIT License**.
+
+Copyright © 2026 Joe Godwin.
+
+The MIT License permits the use, modification, and distribution of this software, subject to its terms and conditions.
+
+For complete licensing details, please refer to the [LICENSE](LICENSE) file included in this repository.
