@@ -38,5 +38,5 @@ interface AuthRepository {
 
     suspend fun logout(): Resource<Unit>
 
-    suspend fun getCurrentUser(): Resource<User>
+    suspend fun getCurrentUser(forceRefresh: Boolean = false): Resource<User>
 }

@@ -30,6 +30,9 @@ class AuthRepositoryImpl(
     private val tokenStorage: TokenStorage
 ) : AuthRepository {
 
+    @Volatile
+    private var cachedUser: User? = null
+
     override suspend fun login(email: String, password: String, remember: Boolean): Resource<User> {
         val request = LoginRequestDto(email, password, remember)
         val result = safeApiCall { authApi.login(request) }
@@ -37,13 +40,14 @@ class AuthRepositoryImpl(
         return when (result) {
             is Resource.Success -> {
                 tokenStorage.saveToken(result.data.token)
-                Resource.Success(
-                    User(
-                        id = result.data.user.id,
-                        name = result.data.user.name,
-                        email = result.data.user.email
-                    )
+                val user = User(
+                    id = result.data.user.id,
+                    name = result.data.user.name,
+                    email = result.data.user.email,
+                    isGuest = result.data.user.isGuest
                 )
+                cachedUser = user
+                Resource.Success(user)
             }
             is Resource.Error -> Resource.Error(result.message)
             is Resource.Loading -> Resource.Loading
@@ -71,13 +75,14 @@ class AuthRepositoryImpl(
         return when (result) {
             is Resource.Success -> {
                 tokenStorage.saveToken(result.data.token)
-                Resource.Success(
-                    User(
-                        id = result.data.user.id,
-                        name = result.data.user.name,
-                        email = result.data.user.email
-                    )
+                val user = User(
+                    id = result.data.user.id,
+                    name = result.data.user.name,
+                    email = result.data.user.email,
+                    isGuest = result.data.user.isGuest
                 )
+                cachedUser = user
+                Resource.Success(user)
             }
             is Resource.Error -> Resource.Error(result.message)
             is Resource.Loading -> Resource.Loading
@@ -146,13 +151,14 @@ class AuthRepositoryImpl(
         return when (result) {
             is Resource.Success -> {
                 tokenStorage.saveToken(result.data.token)
-                Resource.Success(
-                    User(
-                        id = result.data.user.id,
-                        name = result.data.user.name,
-                        email = result.data.user.email
-                    )
+                val user = User(
+                    id = result.data.user.id,
+                    name = result.data.user.name,
+                    email = result.data.user.email,
+                    isGuest = result.data.user.isGuest
                 )
+                cachedUser = user
+                Resource.Success(user)
             }
             is Resource.Error -> Resource.Error(result.message)
             is Resource.Loading -> Resource.Loading
@@ -160,24 +166,42 @@ class AuthRepositoryImpl(
     }
 
     override suspend fun logout(): Resource<Unit> {
+        cachedUser = null
         tokenStorage.clearToken()
         return Resource.Success(Unit)
     }
 
-    override suspend fun getCurrentUser(): Resource<User> {
+    override suspend fun getCurrentUser(forceRefresh: Boolean): Resource<User> {
+        val token = tokenStorage.getToken()
+        if (token.isNullOrBlank()) {
+            cachedUser = null
+            return Resource.Error("Session expired. Please log in again.")
+        }
+
+        val existing = cachedUser
+        if (!forceRefresh && existing != null) {
+            return Resource.Success(existing)
+        }
+
         val result = safeApiCall { authApi.getCurrentUser() }
 
         return when (result) {
             is Resource.Success -> {
-                Resource.Success(
-                    User(
-                        id = result.data.user.id,
-                        name = result.data.user.name,
-                        email = result.data.user.email
-                    )
+                val user = User(
+                    id = result.data.user.id,
+                    name = result.data.user.name,
+                    email = result.data.user.email,
+                    isGuest = result.data.user.isGuest
                 )
+                cachedUser = user
+                Resource.Success(user)
             }
-            is Resource.Error -> Resource.Error(result.message)
+            is Resource.Error -> {
+                if (tokenStorage.getToken().isNullOrBlank()) {
+                    cachedUser = null
+                }
+                Resource.Error(result.message)
+            }
             is Resource.Loading -> Resource.Loading
         }
     }

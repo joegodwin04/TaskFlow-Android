@@ -46,10 +46,10 @@ class HomeViewModel(
         loadCurrentUser()
     }
 
-    private fun loadCurrentUser() {
+    private fun loadCurrentUser(forceRefresh: Boolean = false) {
         val repo = authRepository ?: return
         viewModelScope.launch {
-            when (val result = repo.getCurrentUser()) {
+            when (val result = repo.getCurrentUser(forceRefresh = forceRefresh)) {
                 is Resource.Success -> {
                     val name = result.data.name.trim()
                     if (name.isNotEmpty()) {
@@ -104,7 +104,7 @@ class HomeViewModel(
     }
 
     fun refresh() {
-        loadCurrentUser()
+        loadCurrentUser(forceRefresh = true)
         viewModelScope.launch {
             taskRepository.refreshTasks()
         }

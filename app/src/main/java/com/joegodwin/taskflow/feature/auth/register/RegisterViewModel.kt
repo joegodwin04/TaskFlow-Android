@@ -69,8 +69,8 @@ class RegisterViewModel(
             return
         }
 
-        if (password.length < 6) {
-            _uiState.value = _uiState.value.copy(errorMessage = "Password must be at least 6 characters")
+        if (password.length < 8) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Password must be at least 8 characters")
             return
         }
 

@@ -18,14 +18,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.joegodwin.taskflow.core.auth.DataStoreTokenStorage
 import com.joegodwin.taskflow.core.di.RepositoryProvider
 import com.joegodwin.taskflow.core.navigation.AUTH_GRAPH_ROUTE
 import com.joegodwin.taskflow.core.navigation.MAIN_GRAPH_ROUTE
 import com.joegodwin.taskflow.core.navigation.Screen
-import com.joegodwin.taskflow.core.network.RetrofitClient
 import com.joegodwin.taskflow.core.ui.components.TaskFlowTextField
-import com.joegodwin.taskflow.data.repository.AuthRepositoryImpl
 
 private val StitchBlue = Color(0xFF2563EB)
 
@@ -35,10 +32,7 @@ fun LoginScreen(navController: NavController) {
 
     val viewModel: LoginViewModel = viewModel(
         factory = LoginViewModelFactory(
-            AuthRepositoryImpl(
-                RetrofitClient.createApi(),
-                DataStoreTokenStorage(context)
-            ),
+            RepositoryProvider.getAuthRepository(context),
             RepositoryProvider.getTaskRepository(context)
         )
     )

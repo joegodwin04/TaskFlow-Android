@@ -39,13 +39,11 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.joegodwin.taskflow.core.auth.DataStoreTokenStorage
+import com.joegodwin.taskflow.core.di.RepositoryProvider
 import com.joegodwin.taskflow.core.navigation.Screen
-import com.joegodwin.taskflow.core.network.RetrofitClient
 import com.joegodwin.taskflow.core.ui.components.TaskFlowCard
 import com.joegodwin.taskflow.core.ui.components.TaskFlowPrimaryButton
 import com.joegodwin.taskflow.core.ui.components.TaskFlowTextField
-import com.joegodwin.taskflow.data.repository.AuthRepositoryImpl
 import com.joegodwin.taskflow.ui.theme.PrimaryPurple
 import kotlinx.coroutines.delay
 
@@ -54,10 +52,7 @@ fun ForgotPasswordScreen(navController: NavController) {
     val context = LocalContext.current
     val viewModel: ForgotPasswordViewModel = viewModel(
         factory = ForgotPasswordViewModelFactory(
-            AuthRepositoryImpl(
-                RetrofitClient.createApi(),
-                DataStoreTokenStorage(context)
-            )
+            RepositoryProvider.getAuthRepository(context)
         )
     )
 

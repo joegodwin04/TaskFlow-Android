@@ -2,6 +2,7 @@ package com.joegodwin.taskflow.core.di
 
 import android.content.Context
 import com.joegodwin.taskflow.core.auth.DataStoreTokenStorage
+import com.joegodwin.taskflow.core.auth.TokenStorage
 import com.joegodwin.taskflow.core.network.RetrofitClient
 import com.joegodwin.taskflow.core.network.api.AuthApi
 import com.joegodwin.taskflow.core.network.api.GoalApi
@@ -20,6 +21,9 @@ import com.joegodwin.taskflow.domain.repository.TaskRepository
 object RepositoryProvider {
 
     @Volatile
+    private var tokenStorage: TokenStorage? = null
+
+    @Volatile
     private var taskRepository: TaskRepository? = null
 
     @Volatile
@@ -28,15 +32,23 @@ object RepositoryProvider {
     @Volatile
     private var authRepository: AuthRepository? = null
 
+    fun getTokenStorage(context: Context): TokenStorage {
+        return tokenStorage ?: synchronized(this) {
+            tokenStorage ?: DataStoreTokenStorage(context.applicationContext).also {
+                tokenStorage = it
+                RetrofitClient.initialize(it)
+            }
+        }
+    }
+
     fun getAuthRepository(context: Context): AuthRepository {
         return authRepository ?: synchronized(this) {
             authRepository ?: run {
-                val tokenStorage = DataStoreTokenStorage(context.applicationContext)
-                RetrofitClient.initialize(tokenStorage)
+                val storage = getTokenStorage(context)
                 val authApi = RetrofitClient.createApi<AuthApi>()
                 AuthRepositoryImpl(
                     authApi = authApi,
-                    tokenStorage = tokenStorage
+                    tokenStorage = storage
                 ).also { authRepository = it }
             }
         }
@@ -45,12 +57,11 @@ object RepositoryProvider {
     fun getTaskRepository(context: Context): TaskRepository {
         return taskRepository ?: synchronized(this) {
             taskRepository ?: run {
-                val tokenStorage = DataStoreTokenStorage(context.applicationContext)
-                RetrofitClient.initialize(tokenStorage)
+                val storage = getTokenStorage(context)
                 val taskApi = RetrofitClient.createApi<TaskApi>()
                 TaskRepositoryImpl(
                     taskApi = taskApi,
-                    tokenStorage = tokenStorage
+                    tokenStorage = storage
                 ).also { taskRepository = it }
             }
         }
@@ -59,12 +70,11 @@ object RepositoryProvider {
     fun getGoalRepository(context: Context): GoalRepository {
         return goalRepository ?: synchronized(this) {
             goalRepository ?: run {
-                val tokenStorage = DataStoreTokenStorage(context.applicationContext)
-                RetrofitClient.initialize(tokenStorage)
+                val storage = getTokenStorage(context)
                 val goalApi = RetrofitClient.createApi<GoalApi>()
                 GoalRepositoryImpl(
                     goalApi = goalApi,
-                    tokenStorage = tokenStorage
+                    tokenStorage = storage
                 ).also { goalRepository = it }
             }
         }

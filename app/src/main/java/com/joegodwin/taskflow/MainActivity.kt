@@ -8,7 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.navigation.compose.rememberNavController
-import com.joegodwin.taskflow.core.auth.DataStoreTokenStorage
+import com.joegodwin.taskflow.core.di.RepositoryProvider
 import com.joegodwin.taskflow.core.network.RetrofitClient
 import com.joegodwin.taskflow.core.navigation.TaskFlowNavGraph
 import com.joegodwin.taskflow.ui.theme.TaskFlowTheme
@@ -22,7 +22,7 @@ import com.joegodwin.taskflow.ui.theme.TaskFlowTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        RetrofitClient.initialize(DataStoreTokenStorage(applicationContext))
+        RetrofitClient.initialize(RepositoryProvider.getTokenStorage(applicationContext))
         setContent {
             TaskFlowTheme {
                 Surface(

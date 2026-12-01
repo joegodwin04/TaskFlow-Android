@@ -298,8 +298,9 @@ fun TaskFlowBottomBar(
             tonalElevation = 0.dp
         ) {
             bottomNavItems.forEach { item ->
-                val isSelected = currentDestination?.hierarchy?.any {
-                    it.route == item.screen.route
+                val isSelected = currentDestination?.hierarchy?.any { navDest ->
+                    navDest.route == item.screen.route || 
+                    (item.screen == Screen.Profile && navDest.route == Screen.Analytics.route)
                 } == true
 
                 val iconSize by animateDpAsState(
@@ -311,12 +312,16 @@ fun TaskFlowBottomBar(
                 NavigationBarItem(
                     selected = isSelected,
                     onClick = {
-                        navController.navigate(item.screen.route) {
-                            popUpTo(navController.graph.findStartDestination().id) {
-                                saveState = true
+                        if (currentDestination?.route == Screen.Analytics.route && item.screen == Screen.Profile) {
+                            navController.popBackStack(Screen.Profile.route, inclusive = false)
+                        } else {
+                            navController.navigate(item.screen.route) {
+                                popUpTo(navController.graph.findStartDestination().id) {
+                                    saveState = true
+                                }
+                                launchSingleTop = true
+                                restoreState = true
                             }
-                            launchSingleTop = true
-                            restoreState = true
                         }
                     },
                     icon = {

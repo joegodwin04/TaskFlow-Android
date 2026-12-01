@@ -33,25 +33,19 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.joegodwin.taskflow.core.auth.DataStoreTokenStorage
 import com.joegodwin.taskflow.core.di.RepositoryProvider
 import com.joegodwin.taskflow.core.navigation.AUTH_GRAPH_ROUTE
 import com.joegodwin.taskflow.core.navigation.MAIN_GRAPH_ROUTE
 import com.joegodwin.taskflow.core.navigation.Screen
-import com.joegodwin.taskflow.core.network.RetrofitClient
 import com.joegodwin.taskflow.core.ui.components.TaskFlowPrimaryButton
 import com.joegodwin.taskflow.core.ui.components.TaskFlowTextField
-import com.joegodwin.taskflow.data.repository.AuthRepositoryImpl
 
 @Composable
 fun RegisterScreen(navController: NavController) {
     val context = LocalContext.current
     val viewModel: RegisterViewModel = viewModel(
         factory = RegisterViewModelFactory(
-            AuthRepositoryImpl(
-                RetrofitClient.createApi(),
-                DataStoreTokenStorage(context)
-            ),
+            RepositoryProvider.getAuthRepository(context),
             RepositoryProvider.getTaskRepository(context)
         )
     )

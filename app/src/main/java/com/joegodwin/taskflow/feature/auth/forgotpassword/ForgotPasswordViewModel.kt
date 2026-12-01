@@ -120,8 +120,8 @@ class ForgotPasswordViewModel(
             _uiState.value = _uiState.value.copy(errorMessage = "Please enter a new password.")
             return
         }
-        if (newPassword.length < 6) {
-            _uiState.value = _uiState.value.copy(errorMessage = "Password must be at least 6 characters.")
+        if (newPassword.length < 8) {
+            _uiState.value = _uiState.value.copy(errorMessage = "Password must be at least 8 characters.")
             return
         }
         if (newPassword != confirmPassword) {
