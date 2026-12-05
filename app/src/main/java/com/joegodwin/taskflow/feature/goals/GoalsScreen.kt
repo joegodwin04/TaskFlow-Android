@@ -1,14 +1,16 @@
 package com.joegodwin.taskflow.feature.goals
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -16,40 +18,33 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,43 +56,33 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.joegodwin.taskflow.core.di.RepositoryProvider
+import com.joegodwin.taskflow.core.ui.components.EditorialGroupHeader
+import com.joegodwin.taskflow.core.ui.components.EditorialProgressBar
+import com.joegodwin.taskflow.core.ui.components.EditorialStatItem
+import com.joegodwin.taskflow.core.ui.components.EditorialStatStrip
 import com.joegodwin.taskflow.core.ui.components.ErrorState
 import com.joegodwin.taskflow.core.ui.components.LoadingState
+import com.joegodwin.taskflow.core.ui.components.TaskFlowCard
+import com.joegodwin.taskflow.core.ui.components.TaskFlowOutlineButton
+import com.joegodwin.taskflow.core.ui.components.TaskFlowPrimaryButton
+import com.joegodwin.taskflow.core.ui.components.TaskFlowTextField
 import com.joegodwin.taskflow.domain.model.Goal
-import com.joegodwin.taskflow.ui.theme.BorderActive
-import com.joegodwin.taskflow.ui.theme.BorderSubtle
 import com.joegodwin.taskflow.ui.theme.Spacing
-import com.joegodwin.taskflow.ui.theme.StOnSurface
-import com.joegodwin.taskflow.ui.theme.StOnSurfaceVariant
-import com.joegodwin.taskflow.ui.theme.StOutline
-import com.joegodwin.taskflow.ui.theme.StPrimary
-import com.joegodwin.taskflow.ui.theme.StSurface
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHigh
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHighest
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerLow
-import com.joegodwin.taskflow.ui.theme.StTertiary
-import com.joegodwin.taskflow.ui.theme.StTextMuted
-import com.joegodwin.taskflow.ui.theme.StatusError
+import com.joegodwin.taskflow.ui.theme.paperColors
+import kotlin.math.roundToInt
 
 /**
- * Goals Screen — Stitch Design layout for user Goals.
- * Features:
- *  - Goals List with Progress Indicators
- *  - Quick Increment (+1) / Decrement (-1)
- *  - Goal Creation & Edit Modal Bottom Sheet
- *  - Goal Deletion
- *  - Empty / Loading / Error states
+ * Goals Screen — Paper Editorial Refined layout.
+ * Preserves [GoalsViewModel] CRUD, +1/-1 increment/decrement, and snackbar feedback.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GoalsScreen(
     navController: NavController? = null,
@@ -110,95 +95,205 @@ fun GoalsScreen(
     val uiState by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var showGoalSheet by remember { mutableStateOf(false) }
+    var showCreateSheet by remember { mutableStateOf(false) }
     var editingGoal by remember { mutableStateOf<Goal?>(null) }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
-    // Surface user feedback / snackbar messages
     LaunchedEffect(uiState.userFeedback) {
-        uiState.userFeedback?.let { message ->
-            snackbarHostState.showSnackbar(message)
+        val feedback = uiState.userFeedback
+        if (!feedback.isNullOrBlank()) {
+            snackbarHostState.showSnackbar(feedback)
             viewModel.clearFeedback()
         }
     }
 
+    val activeGoals = uiState.goals.filter { !it.isCompleted }
+    val completedGoals = uiState.goals.filter { it.isCompleted }
+
     Scaffold(
-        containerColor = StSurface,
-        snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = {
-                    editingGoal = null
-                    showGoalSheet = true
-                },
-                shape = CircleShape,
-                containerColor = StPrimary,
-                contentColor = Color.White,
-                modifier = Modifier.size(56.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Goal",
-                    modifier = Modifier.size(24.dp)
-                )
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = {
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.padding(bottom = 72.dp)
+            ) { data ->
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    contentColor = MaterialTheme.colorScheme.background,
+                    modifier = Modifier.padding(horizontal = Spacing.screenHorizontal)
+                ) {
+                    Text(
+                        text = data.visuals.message,
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(horizontal = Spacing.lg, vertical = Spacing.smMd)
+                    )
+                }
             }
         }
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            Column(
-                modifier = Modifier.fillMaxSize()
+            // Editorial header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(
+                        start = Spacing.screenHorizontal,
+                        end = Spacing.screenHorizontal,
+                        top = Spacing.smMd,
+                        bottom = Spacing.xs
+                    ),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                // Fixed top-bar
-                GoalsTopBar(onAddClick = {
-                    editingGoal = null
-                    showGoalSheet = true
-                })
-
-                if (uiState.isLoading && uiState.goals.isEmpty()) {
-                    LoadingState()
-                } else if (uiState.errorMessage != null && uiState.goals.isEmpty()) {
-                    ErrorState(
-                        message = uiState.errorMessage!!,
-                        onRetry = viewModel::refresh
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Goals",
+                        style = MaterialTheme.typography.headlineLarge,
+                        color = MaterialTheme.colorScheme.onBackground
                     )
-                } else if (uiState.goals.isEmpty()) {
-                    GoalsEmptyState(onAddClick = {
-                        editingGoal = null
-                        showGoalSheet = true
-                    })
-                } else {
-                    LazyColumn(
+                    Text(
+                        text = "${activeGoals.size} active · ${completedGoals.size} completed",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.xs)
+                ) {
+                    IconButton(
+                        onClick = { viewModel.refresh() },
+                        modifier = Modifier.size(Spacing.minTouchTarget)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = "Refresh goals",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = Spacing.minTouchTarget)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.paperColors.tint)
+                            .border(1.dp, MaterialTheme.paperColors.line, CircleShape)
+                            .clickable { showCreateSheet = true }
+                            .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "New goal",
+                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = MaterialTheme.paperColors.line
+            )
+
+            when {
+                uiState.isLoading && uiState.goals.isEmpty() -> {
+                    LoadingState(
+                        modifier = Modifier.fillMaxSize(),
+                        isFullScreen = true,
+                        showSkeleton = true
+                    )
+                }
+
+                uiState.errorMessage != null && uiState.goals.isEmpty() -> {
+                    Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = Spacing.md),
+                            .padding(Spacing.screenHorizontal),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        ErrorState(
+                            message = uiState.errorMessage ?: "Couldn't load goals.",
+                            onRetry = { viewModel.refresh() }
+                        )
+                    }
+                }
+
+                else -> {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = PaddingValues(
+                            start = Spacing.screenHorizontal,
+                            end = Spacing.screenHorizontal,
+                            top = Spacing.md,
+                            bottom = 84.dp
+                        ),
                         verticalArrangement = Arrangement.spacedBy(Spacing.md)
                     ) {
-                        item {
-                            Spacer(Modifier.height(Spacing.xs))
-                            GoalsSummaryHeader(goals = uiState.goals)
-                            Spacer(Modifier.height(Spacing.sm))
-                        }
-
-                        items(uiState.goals, key = { it.id }) { goal ->
-                            GoalCard(
-                                goal = goal,
-                                onIncrement = { viewModel.incrementGoal(goal) },
-                                onDecrement = { viewModel.decrementGoal(goal) },
-                                onEdit = {
-                                    editingGoal = goal
-                                    showGoalSheet = true
-                                },
-                                onDelete = { viewModel.deleteGoal(goal.id) }
+                        item(key = "stats_strip") {
+                            EditorialStatStrip(
+                                items = listOf(
+                                    EditorialStatItem("${uiState.goals.size}", "Total"),
+                                    EditorialStatItem("${activeGoals.size}", "Active"),
+                                    EditorialStatItem("${completedGoals.size}", "Completed")
+                                )
                             )
                         }
 
-                        item {
-                            Spacer(Modifier.height(80.dp)) // Clearance for FAB
+                        if (uiState.goals.isEmpty()) {
+                            item(key = "empty_goals") {
+                                GoalsEmptyEditorialCard(
+                                    onCreateClick = { showCreateSheet = true }
+                                )
+                            }
+                        } else {
+                            if (activeGoals.isNotEmpty()) {
+                                item(key = "active_header") {
+                                    EditorialGroupHeader(
+                                        title = "Active",
+                                        modifier = Modifier.padding(top = Spacing.xs)
+                                    )
+                                }
+                                items(activeGoals, key = { it.id }) { goal ->
+                                    GoalEditorialCard(
+                                        goal = goal,
+                                        onIncrement = { viewModel.incrementGoal(goal) },
+                                        onDecrement = { viewModel.decrementGoal(goal) },
+                                        onEdit = { editingGoal = goal },
+                                        onDelete = { viewModel.deleteGoal(goal.id) }
+                                    )
+                                }
+                            }
+
+                            if (completedGoals.isNotEmpty()) {
+                                item(key = "completed_header") {
+                                    EditorialGroupHeader(
+                                        title = "Completed",
+                                        modifier = Modifier.padding(top = Spacing.xs)
+                                    )
+                                }
+                                items(completedGoals, key = { it.id }) { goal ->
+                                    GoalEditorialCard(
+                                        goal = goal,
+                                        onIncrement = { viewModel.incrementGoal(goal) },
+                                        onDecrement = { viewModel.decrementGoal(goal) },
+                                        onEdit = { editingGoal = goal },
+                                        onDelete = { viewModel.deleteGoal(goal.id) }
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -206,528 +301,458 @@ fun GoalsScreen(
         }
     }
 
-    if (showGoalSheet) {
+    if (showCreateSheet) {
         GoalFormSheet(
-            goal = editingGoal,
-            sheetState = sheetState,
+            initialGoal = null,
             isSubmitting = uiState.isCreating,
-            onDismiss = { showGoalSheet = false },
-            onSubmit = { title, icon, color, target, unit, dueDate ->
-                if (editingGoal == null) {
-                    viewModel.createGoal(title, icon, color, target, unit, dueDate) {
-                        showGoalSheet = false
-                    }
-                } else {
-                    viewModel.updateGoal(
-                        id = editingGoal!!.id,
-                        title = title,
-                        icon = icon,
-                        color = color,
-                        target = target,
-                        current = editingGoal!!.current,
-                        unit = unit,
-                        dueDate = dueDate
-                    ) {
-                        showGoalSheet = false
-                    }
-                }
+            onDismiss = { showCreateSheet = false },
+            onSubmit = { title, icon, target, _, unit, dueDate ->
+                viewModel.createGoal(
+                    title = title,
+                    icon = icon,
+                    color = "#A8620E",
+                    target = target,
+                    unit = unit,
+                    dueDate = dueDate,
+                    onSuccess = { showCreateSheet = false }
+                )
+            }
+        )
+    }
+
+    editingGoal?.let { goalToEdit ->
+        GoalFormSheet(
+            initialGoal = goalToEdit,
+            isSubmitting = uiState.isCreating,
+            onDismiss = { editingGoal = null },
+            onSubmit = { title, icon, target, current, unit, dueDate ->
+                viewModel.updateGoal(
+                    id = goalToEdit.id,
+                    title = title,
+                    icon = icon,
+                    color = goalToEdit.color,
+                    target = target,
+                    current = current,
+                    unit = unit,
+                    dueDate = dueDate,
+                    onSuccess = { editingGoal = null }
+                )
             }
         )
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
 @Composable
-private fun GoalsTopBar(onAddClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(StSurfaceContainerHigh.copy(alpha = 0.92f))
-            .statusBarsPadding()
-            .height(64.dp)
-            .padding(horizontal = Spacing.md),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Text(
-            text = "Goals",
-            style = MaterialTheme.typography.headlineSmall,
-            color = StOnSurface,
-            fontWeight = FontWeight.SemiBold
-        )
-
-        IconButton(onClick = onAddClick) {
-            Icon(
-                imageVector = Icons.Default.Add,
-                contentDescription = "New Goal",
-                tint = StPrimary
-            )
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-@Composable
-private fun GoalsSummaryHeader(goals: List<Goal>) {
-    val total = goals.size
-    val completed = goals.count { it.isCompleted }
-    val inProgress = total - completed
-
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-    ) {
-        SummaryMiniCard(
-            title = "Total",
-            value = total.toString(),
-            color = StPrimary,
-            modifier = Modifier.weight(1f)
-        )
-        SummaryMiniCard(
-            title = "Completed",
-            value = completed.toString(),
-            color = StTertiary,
-            modifier = Modifier.weight(1f)
-        )
-        SummaryMiniCard(
-            title = "In Progress",
-            value = inProgress.toString(),
-            color = StOutline,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun SummaryMiniCard(
-    title: String,
-    value: String,
-    color: Color,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = StSurfaceContainerHigh)
-    ) {
-        Column(
-            modifier = Modifier.padding(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelSmall,
-                color = StOnSurfaceVariant
-            )
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                color = color,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-@Composable
-private fun GoalCard(
+private fun GoalEditorialCard(
     goal: Goal,
     onIncrement: () -> Unit,
     onDecrement: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    var showMenu by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val percent = (goal.progress * 100f).roundToInt()
+    val unitSuffix = if (goal.unit.isNotBlank()) " ${goal.unit}" else ""
 
-    val accentColor = remember(goal.color) {
-        try {
-            Color(android.graphics.Color.parseColor(goal.color))
-        } catch (_: Exception) {
-            StPrimary
-        }
-    }
-
-    Card(
+    TaskFlowCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = StSurfaceContainerHigh),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        containerColor = if (goal.isCompleted) {
+            MaterialTheme.paperColors.tint
+        } else {
+            MaterialTheme.colorScheme.surface
+        },
+        contentPadding = Spacing.mdLg
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.md)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Header Row: Icon + Title + Options Menu
             Row(
-                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = accentColor.copy(alpha = 0.2f),
-                        modifier = Modifier.size(42.dp)
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(text = goal.icon, fontSize = 20.sp)
-                        }
-                    }
-
-                    Column {
-                        Text(
-                            text = goal.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            color = StOnSurface,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        if (!goal.dueDate.isNullOrBlank()) {
-                            Text(
-                                text = "Due ${goal.dueDate}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = StTextMuted
-                            )
-                        }
-                    }
-                }
-
-                Box {
-                    IconButton(onClick = { showMenu = true }) {
-                        Icon(
-                            imageVector = Icons.Default.MoreVert,
-                            contentDescription = "Goal options",
-                            tint = StOnSurfaceVariant
-                        )
-                    }
-
-                    DropdownMenu(
-                        expanded = showMenu,
-                        onDismissRequest = { showMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                            text = { Text("Edit") },
-                            leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
-                            onClick = {
-                                showMenu = false
-                                onEdit()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Delete", color = StatusError) },
-                            leadingIcon = { Icon(Icons.Default.Delete, contentDescription = null, tint = StatusError) },
-                            onClick = {
-                                showMenu = false
-                                onDelete()
-                            }
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.height(Spacing.sm))
-
-            // Progress Text Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${goal.current} / ${goal.target} ${goal.unit}".trim(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = StOnSurfaceVariant,
-                    fontWeight = FontWeight.Medium
-                )
-                Text(
-                    text = "${(goal.progress * 100).toInt()}%",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = if (goal.isCompleted) StTertiary else accentColor,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-
-            Spacer(Modifier.height(Spacing.xs))
-
-            // Progress Bar
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp))
-                    .background(StSurfaceContainerHighest)
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction = goal.progress)
-                        .fillMaxSize()
-                        .background(if (goal.isCompleted) StTertiary else accentColor)
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.paperColors.tint)
+                        .border(1.dp, MaterialTheme.paperColors.line, CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = goal.icon.ifBlank { "🎯" },
+                        style = MaterialTheme.typography.titleSmall
+                    )
+                }
+
+                when {
+                    goal.isCompleted -> {
+                        Text(
+                            text = "Completed",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                            color = MaterialTheme.paperColors.chartSecondary
+                        )
+                    }
+                    !goal.dueDate.isNullOrBlank() -> {
+                        Text(
+                            text = "Due ${goal.dueDate}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Box {
+                IconButton(
+                    onClick = { menuExpanded = true },
+                    modifier = Modifier.size(Spacing.minTouchTarget)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.MoreVert,
+                        contentDescription = "Goal options",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Edit") },
+                        leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                        onClick = {
+                            menuExpanded = false
+                            onEdit()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = {
+                            Text(
+                                text = "Delete",
+                                color = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error
+                            )
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onDelete()
+                        }
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(Spacing.xs))
+
+        Text(
+            text = goal.title,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis
+        )
+
+        Spacer(modifier = Modifier.height(Spacing.smMd))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Text(
+                text = "${goal.current} of ${goal.target}$unitSuffix",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "$percent%",
+                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                color = if (goal.isCompleted) {
+                    MaterialTheme.paperColors.chartSecondary
+                } else {
+                    MaterialTheme.colorScheme.primary
+                }
+            )
+        }
+
+        Spacer(modifier = Modifier.height(Spacing.sm))
+
+        EditorialProgressBar(
+            progress = goal.progress,
+            fillColor = if (goal.isCompleted) {
+                MaterialTheme.paperColors.chartSecondary
+            } else {
+                MaterialTheme.colorScheme.primary
+            }
+        )
+
+        Spacer(modifier = Modifier.height(Spacing.md))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = Spacing.minTouchTarget)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.paperColors.line,
+                        shape = CircleShape
+                    )
+                    .clickable(enabled = goal.current > 0, onClick = onDecrement),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = "−1",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = if (goal.current > 0) {
+                        MaterialTheme.colorScheme.onSurface
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    }
                 )
             }
 
-            Spacer(Modifier.height(Spacing.md))
-
-            // Quick Actions: Decrement (-1), Increment (+1)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.End,
-                verticalAlignment = Alignment.CenterVertically
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .defaultMinSize(minHeight = Spacing.minTouchTarget)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.paperColors.tint)
+                    .border(
+                        width = 1.dp,
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.35f),
+                        shape = CircleShape
+                    )
+                    .clickable(onClick = onIncrement),
+                contentAlignment = Alignment.Center
             ) {
-                Surface(
-                    onClick = onDecrement,
-                    shape = RoundedCornerShape(8.dp),
-                    color = StSurfaceContainerHighest,
-                    enabled = goal.current > 0
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "-1",
-                            color = if (goal.current > 0) StOnSurface else StTextMuted,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
-
-                Spacer(Modifier.width(Spacing.sm))
-
-                Surface(
-                    onClick = onIncrement,
-                    shape = RoundedCornerShape(8.dp),
-                    color = accentColor,
-                    enabled = goal.current < goal.target
-                ) {
-                    Box(
-                        modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.xs),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "+1",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
-                        )
-                    }
-                }
+                Text(
+                    text = "+1 progress",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
+@Composable
+private fun GoalsEmptyEditorialCard(onCreateClick: () -> Unit) {
+    TaskFlowCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = Spacing.lg
+    ) {
+        Text(
+            text = "No goals yet",
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(Spacing.xs))
+        Text(
+            text = "Set a steady target — books read, runs completed, or milestones shipped.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(modifier = Modifier.height(Spacing.md))
+        TaskFlowPrimaryButton(
+            text = "Create your first goal",
+            onClick = onCreateClick,
+            fillWidth = false
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun GoalFormSheet(
-    goal: Goal?,
-    sheetState: SheetState,
+    initialGoal: Goal?,
     isSubmitting: Boolean,
     onDismiss: () -> Unit,
-    onSubmit: (title: String, icon: String, color: String, target: Int, unit: String, dueDate: String) -> Unit
+    onSubmit: (title: String, icon: String, target: Int, current: Int, unit: String, dueDate: String) -> Unit
 ) {
-    var title by remember(goal) { mutableStateOf(goal?.title ?: "") }
-    var icon by remember(goal) { mutableStateOf(goal?.icon ?: "🎯") }
-    var color by remember(goal) { mutableStateOf(goal?.color ?: "#7c6af7") }
-    var targetText by remember(goal) { mutableStateOf((goal?.target ?: 10).toString()) }
-    var unit by remember(goal) { mutableStateOf(goal?.unit ?: "tasks") }
-    var dueDate by remember(goal) { mutableStateOf(goal?.dueDate ?: "") }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val presetIcons = listOf("🎯", "📚", "🏃", "💻", "🧘", "✍️", "🌱", "⭐")
 
-    val presetIcons = listOf("🎯", "🚀", "📚", "🔥", "💪", "💧", "⏱️", "⭐")
-    val presetColors = listOf("#7c6af7", "#f43f5e", "#22d3ee", "#f59e0b", "#10b981", "#ec4899")
+    var title by remember { mutableStateOf(initialGoal?.title.orEmpty()) }
+    var icon by remember { mutableStateOf(initialGoal?.icon?.ifBlank { "🎯" } ?: "🎯") }
+    var targetText by remember { mutableStateOf((initialGoal?.target ?: 10).toString()) }
+    var currentText by remember { mutableStateOf((initialGoal?.current ?: 0).toString()) }
+    var unit by remember { mutableStateOf(initialGoal?.unit.orEmpty()) }
+    var dueDate by remember { mutableStateOf(initialGoal?.dueDate.orEmpty()) }
+    var titleError by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = StSurfaceContainerLow,
-        contentColor = StOnSurface
+        shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp),
+        containerColor = MaterialTheme.colorScheme.surface,
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        dragHandle = {
+            Box(
+                modifier = Modifier
+                    .padding(top = 12.dp, bottom = 8.dp)
+                    .size(width = 36.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.paperColors.line)
+            )
+        }
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.screenHorizontal)
                 .navigationBarsPadding()
-                .padding(Spacing.md),
+                .imePadding()
+                .padding(bottom = Spacing.lg),
             verticalArrangement = Arrangement.spacedBy(Spacing.md)
         ) {
-            Text(
-                text = if (goal == null) "New Goal" else "Edit Goal",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold,
-                color = StOnSurface
-            )
-
-            // Title
-            OutlinedTextField(
-                value = title,
-                onValueChange = { title = it },
-                label = { Text("Title") },
-                placeholder = { Text("e.g., Complete 50 tasks") },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = BorderActive,
-                    unfocusedBorderColor = BorderSubtle,
-                    focusedTextColor = StOnSurface,
-                    unfocusedTextColor = StOnSurface
-                )
-            )
-
-            // Icon Selector
             Column {
-                Text(text = "ICON", style = MaterialTheme.typography.labelSmall, color = StTextMuted)
-                Spacer(Modifier.height(Spacing.xs))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(
+                    text = if (initialGoal == null) "New goal" else "Edit goal",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "Track measurable progress over time.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            // Icon picker
+            Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                Text(
+                    text = "Symbol",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
                     presetIcons.forEach { emoji ->
+                        val selected = emoji == icon
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(44.dp)
                                 .clip(CircleShape)
-                                .background(if (icon == emoji) StPrimary.copy(alpha = 0.3f) else StSurfaceContainerHigh)
+                                .background(
+                                    if (selected) MaterialTheme.paperColors.tint
+                                    else MaterialTheme.colorScheme.background
+                                )
                                 .border(
-                                    width = 1.dp,
-                                    color = if (icon == emoji) StPrimary else Color.Transparent,
+                                    width = if (selected) 1.5.dp else 1.dp,
+                                    color = if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.paperColors.line,
                                     shape = CircleShape
                                 )
                                 .clickable { icon = emoji },
                             contentAlignment = Alignment.Center
                         ) {
-                            Text(text = emoji, fontSize = 18.sp)
+                            Text(text = emoji, style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
             }
 
-            // Target & Unit
-            Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                OutlinedTextField(
-                    value = targetText,
-                    onValueChange = { targetText = it.filter { char -> char.isDigit() } },
-                    label = { Text("Target") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BorderActive,
-                        unfocusedBorderColor = BorderSubtle,
-                        focusedTextColor = StOnSurface,
-                        unfocusedTextColor = StOnSurface
-                    )
-                )
+            TaskFlowTextField(
+                value = title,
+                onValueChange = {
+                    title = it
+                    if (titleError != null) titleError = null
+                },
+                label = "Goal title",
+                placeholder = "e.g., Read 12 books",
+                isError = titleError != null,
+                errorMessage = titleError
+            )
 
-                OutlinedTextField(
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.smMd)
+            ) {
+                TaskFlowTextField(
+                    value = targetText,
+                    onValueChange = { input ->
+                        targetText = input.filter { it.isDigit() }
+                    },
+                    label = "Target",
+                    placeholder = "10",
+                    modifier = Modifier.weight(1f),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
+                TaskFlowTextField(
                     value = unit,
                     onValueChange = { unit = it },
-                    label = { Text("Unit") },
-                    placeholder = { Text("tasks, days, hrs") },
-                    modifier = Modifier.weight(1f),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BorderActive,
-                        unfocusedBorderColor = BorderSubtle,
-                        focusedTextColor = StOnSurface,
-                        unfocusedTextColor = StOnSurface
-                    )
+                    label = "Unit",
+                    placeholder = "books, km",
+                    modifier = Modifier.weight(1f)
                 )
             }
 
-            // Color Picker
-            Column {
-                Text(text = "ACCENT COLOR", style = MaterialTheme.typography.labelSmall, color = StTextMuted)
-                Spacer(Modifier.height(Spacing.xs))
-                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                    presetColors.forEach { hex ->
-                        val parsedColor = try {
-                            Color(android.graphics.Color.parseColor(hex))
-                        } catch (_: Exception) {
-                            StPrimary
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(parsedColor)
-                                .border(
-                                    width = 2.dp,
-                                    color = if (color == hex) StOnSurface else Color.Transparent,
-                                    shape = CircleShape
-                                )
-                                .clickable { color = hex }
-                        )
-                    }
-                }
+            if (initialGoal != null) {
+                TaskFlowTextField(
+                    value = currentText,
+                    onValueChange = { input ->
+                        currentText = input.filter { it.isDigit() }
+                    },
+                    label = "Current progress",
+                    placeholder = "0",
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
+                )
             }
 
-            // Submit Button
-            Button(
-                onClick = {
-                    val targetNum = targetText.toIntOrNull() ?: 10
-                    onSubmit(title, icon, color, targetNum, unit, dueDate)
-                },
-                enabled = !isSubmitting && title.isNotBlank(),
+            TaskFlowTextField(
+                value = dueDate,
+                onValueChange = { dueDate = it },
+                label = "Target date (optional)",
+                placeholder = "e.g., Dec 2026"
+            )
+
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = StPrimary,
-                    contentColor = Color.White
-                )
+                    .padding(top = Spacing.xs),
+                horizontalArrangement = Arrangement.spacedBy(Spacing.smMd)
             ) {
-                if (isSubmitting) {
-                    CircularProgressIndicator(modifier = Modifier.size(20.dp), color = Color.White)
-                } else {
-                    Text(
-                        text = if (goal == null) "Create Goal" else "Save Changes",
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                }
+                TaskFlowOutlineButton(
+                    text = "Cancel",
+                    onClick = onDismiss,
+                    fillWidth = false
+                )
+                TaskFlowPrimaryButton(
+                    text = if (initialGoal == null) "Add goal" else "Save changes",
+                    isLoading = isSubmitting,
+                    onClick = {
+                        if (title.isBlank()) {
+                            titleError = "Give your goal a title"
+                            return@TaskFlowPrimaryButton
+                        }
+                        val parsedTarget = targetText.toIntOrNull()?.coerceAtLeast(1) ?: 10
+                        val parsedCurrent = currentText.toIntOrNull()?.coerceAtLeast(0) ?: 0
+                        onSubmit(title, icon, parsedTarget, parsedCurrent, unit, dueDate)
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             }
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-@Composable
-private fun GoalsEmptyState(onAddClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(Spacing.xl),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        Text(text = "🎯", fontSize = 64.sp)
-        Spacer(Modifier.height(Spacing.md))
-        Text(
-            text = "No Goals Yet",
-            style = MaterialTheme.typography.titleLarge,
-            color = StOnSurface,
-            fontWeight = FontWeight.Bold
-        )
-        Spacer(Modifier.height(Spacing.xs))
-        Text(
-            text = "Set long-term targets and track your progress over time.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = StOnSurfaceVariant,
-            modifier = Modifier.padding(horizontal = Spacing.md)
-        )
-        Spacer(Modifier.height(Spacing.lg))
-        Button(
-            onClick = onAddClick,
-            shape = RoundedCornerShape(12.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = StPrimary)
-        ) {
-            Icon(Icons.Default.Add, contentDescription = null)
-            Spacer(Modifier.width(Spacing.xs))
-            Text(text = "Create Your First Goal", fontWeight = FontWeight.Bold)
         }
     }
 }

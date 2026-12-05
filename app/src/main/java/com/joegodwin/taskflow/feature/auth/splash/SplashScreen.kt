@@ -1,13 +1,16 @@
 package com.joegodwin.taskflow.feature.auth.splash
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,17 +33,20 @@ import com.joegodwin.taskflow.core.common.Resource
 import com.joegodwin.taskflow.core.di.RepositoryProvider
 import com.joegodwin.taskflow.core.navigation.MAIN_GRAPH_ROUTE
 import com.joegodwin.taskflow.core.navigation.Screen
+import com.joegodwin.taskflow.core.ui.components.TaskFlowCard
+import com.joegodwin.taskflow.core.ui.components.TaskFlowPrimaryButton
+import com.joegodwin.taskflow.ui.theme.Spacing
 import kotlinx.coroutines.launch
 
 /**
- * Splash screen — determines auth state and routes accordingly.
- * Navigation logic: unauthenticated or rejected (401) → Login,
- * authenticated → Home, transient connection errors → retry without wiping saved token.
+ * Splash Screen — Paper Editorial Refined layout.
+ * Preserves session validation logic: missing token -> Login, valid token -> Home,
+ * transient connection error -> Retry without clearing stored token.
  */
 @Composable
 fun SplashScreen(navController: NavController) {
     val context = LocalContext.current
-    val coroutineScope = rememberCoroutineScope()
+    val scope = rememberCoroutineScope()
     var retryCount by remember { mutableIntStateOf(0) }
     var connectionError by remember { mutableStateOf<String?>(null) }
 
@@ -80,42 +86,84 @@ fun SplashScreen(navController: NavController) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
+            .background(MaterialTheme.colorScheme.background)
+            .safeDrawingPadding()
+            .padding(horizontal = Spacing.screenHorizontal),
         contentAlignment = Alignment.Center
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Text(text = "TaskFlow", style = MaterialTheme.typography.headlineLarge)
-            Spacer(modifier = Modifier.height(16.dp))
-            if (connectionError != null) {
-                Text(
-                    text = connectionError!!,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error,
-                    textAlign = TextAlign.Center
+            Text(
+                text = "TaskFlow",
+                style = MaterialTheme.typography.displayLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Spacer(modifier = Modifier.height(Spacing.xs))
+            Text(
+                text = "Calm, deliberate progress.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(modifier = Modifier.height(Spacing.xl))
+
+            if (connectionError == null) {
+                CircularProgressIndicator(
+                    color = MaterialTheme.colorScheme.primary,
+                    strokeWidth = 2.5.dp,
+                    modifier = Modifier.size(32.dp)
                 )
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(onClick = { retryCount++ }) {
-                    Text(text = "Retry")
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                TextButton(
-                    onClick = {
-                        coroutineScope.launch {
-                            RepositoryProvider.getAuthRepository(context).logout()
-                            RepositoryProvider.clearAllCaches(context)
-                            navController.navigate(Screen.Login.route) {
-                                popUpTo(Screen.Splash.route) { inclusive = true }
+            } else {
+                TaskFlowCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    borderColor = MaterialTheme.colorScheme.error,
+                    contentPadding = Spacing.lg
+                ) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            text = "Couldn't reach server",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Text(
+                            text = connectionError ?: "Unable to verify session",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(Spacing.md))
+                        TaskFlowPrimaryButton(
+                            text = "Try again",
+                            onClick = { retryCount++ }
+                        )
+                        Spacer(modifier = Modifier.height(Spacing.sm))
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    RepositoryProvider.getAuthRepository(context).logout()
+                                    RepositoryProvider.clearAllCaches(context)
+                                    navController.navigate(Screen.Login.route) {
+                                        popUpTo(Screen.Splash.route) { inclusive = true }
+                                    }
+                                }
                             }
+                        ) {
+                            Text(
+                                text = "Use another account",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
                         }
                     }
-                ) {
-                    Text(text = "Sign in again")
                 }
-            } else {
-                CircularProgressIndicator()
             }
         }
     }

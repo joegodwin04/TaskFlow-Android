@@ -7,11 +7,13 @@ import com.joegodwin.taskflow.core.common.Resource
 import com.joegodwin.taskflow.domain.model.Task
 import com.joegodwin.taskflow.domain.model.TaskPriority
 import com.joegodwin.taskflow.domain.repository.TaskRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Calendar
 
 /**
@@ -66,9 +68,12 @@ class ReportsViewModel(
                     }
                     is Resource.Success -> {
                         val tasks = resource.data
-                        val weekAgo = getWeekAgoTimestamp()
-                        val weekAgoTasks = tasks.filter { getTaskDate(it) >= weekAgo }
-                        val weekAgoCompleted = weekAgoTasks.count { it.isCompleted }
+                        val (weekAgoTasks, weekAgoCompleted, reportData) = withContext(Dispatchers.Default) {
+                            val weekAgo = getWeekAgoTimestamp()
+                            val recentTasks = tasks.filter { getTaskDate(it) >= weekAgo }
+                            val recentCompleted = recentTasks.count { it.isCompleted }
+                            Triple(recentTasks, recentCompleted, calculateReportData(tasks, recentTasks))
+                        }
 
                         _uiState.update {
                             it.copy(
@@ -77,7 +82,7 @@ class ReportsViewModel(
                                 weekAgoCompleted = weekAgoCompleted,
                                 isLoading = false,
                                 errorMessage = null,
-                                reportData = calculateReportData(tasks, weekAgoTasks)
+                                reportData = reportData
                             )
                         }
                     }

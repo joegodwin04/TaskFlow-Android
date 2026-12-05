@@ -1,11 +1,12 @@
 package com.joegodwin.taskflow.feature.analytics
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -14,18 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -37,36 +33,32 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.joegodwin.taskflow.R
 import com.joegodwin.taskflow.core.di.RepositoryProvider
+import com.joegodwin.taskflow.core.ui.components.EditorialGroupHeader
+import com.joegodwin.taskflow.core.ui.components.EditorialProgressBar
+import com.joegodwin.taskflow.core.ui.components.EditorialStatItem
+import com.joegodwin.taskflow.core.ui.components.EditorialStatStrip
+import com.joegodwin.taskflow.core.ui.components.EditorialTopBar
 import com.joegodwin.taskflow.core.ui.components.ErrorState
 import com.joegodwin.taskflow.core.ui.components.LoadingState
+import com.joegodwin.taskflow.core.ui.components.TaskFlowCard
 import com.joegodwin.taskflow.domain.model.Goal
-import com.joegodwin.taskflow.ui.theme.ChartAmber
-import com.joegodwin.taskflow.ui.theme.ChartPurple
-import com.joegodwin.taskflow.ui.theme.ChartTeal
 import com.joegodwin.taskflow.ui.theme.Spacing
-import com.joegodwin.taskflow.ui.theme.StOnSurface
-import com.joegodwin.taskflow.ui.theme.StOnSurfaceVariant
-import com.joegodwin.taskflow.ui.theme.StOutlineVariant
-import com.joegodwin.taskflow.ui.theme.StPrimary
-import com.joegodwin.taskflow.ui.theme.StSurface
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainer
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHigh
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHighest
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerLow
-import com.joegodwin.taskflow.ui.theme.StTertiary
-import com.joegodwin.taskflow.ui.theme.StTextMuted
+import com.joegodwin.taskflow.ui.theme.paperColors
+import kotlin.math.roundToInt
 
+/**
+ * Analytics Screen — Paper Editorial Refined layout.
+ * Backed by [AnalyticsViewModel] for real weekly activity, category breakdown, and goals progress.
+ */
 @Composable
 fun AnalyticsScreen(
     onNavigateBack: () -> Unit = {},
@@ -79,218 +71,211 @@ fun AnalyticsScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    Box(
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(StSurface)
+            .background(MaterialTheme.colorScheme.background)
     ) {
+        EditorialTopBar(
+            title = "Analytics",
+            onNavigateBack = onNavigateBack
+        )
+
         when {
-            uiState.isLoading && !uiState.hasAnyTasks -> {
-                LoadingState(modifier = Modifier.align(Alignment.Center))
-            }
-            uiState.errorMessage != null && !uiState.hasAnyTasks -> {
-                ErrorState(
-                    message = uiState.errorMessage!!,
-                    onRetry = viewModel::refresh,
-                    modifier = Modifier.align(Alignment.Center)
+            uiState.isLoading && !uiState.hasAnyTasks && uiState.goals.isEmpty() -> {
+                LoadingState(
+                    modifier = Modifier.fillMaxSize(),
+                    isFullScreen = true,
+                    showSkeleton = true
                 )
             }
-            else -> {
-                Column(
+
+            uiState.errorMessage != null && !uiState.hasAnyTasks && uiState.goals.isEmpty() -> {
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .padding(top = 72.dp, bottom = Spacing.xl, start = Spacing.md, end = Spacing.md),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                        .padding(Spacing.screenHorizontal),
+                    contentAlignment = Alignment.Center
                 ) {
-                    // ── 1. Weekly Activity Card + Stacked Chart ───────────────
-                    WeeklyActivityCard(uiState = uiState)
-
-                    // ── 2. Category Breakdown ────────────────────────────────
-                    CategoryBreakdownCard(
-                        breakdown = uiState.categoryBreakdown,
-                        totalCompleted = uiState.totalCompletedTasks
+                    ErrorState(
+                        message = uiState.errorMessage ?: "Couldn't load analytics.",
+                        onRetry = { viewModel.refresh() }
                     )
-
-                    // ── 3. Goals Progress ────────────────────────────────────
-                    GoalsProgressCard(goals = uiState.goals)
                 }
             }
-        }
 
-        // ── Fixed top-bar ────────────────────────────────────────────────────
-        AnalyticsTopBar(
-            onNavigateBack = onNavigateBack,
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-        )
-    }
-}
+            else -> {
+                val workColor = MaterialTheme.colorScheme.primary
+                val personalColor = MaterialTheme.paperColors.chartSecondary
+                val learningColor = MaterialTheme.paperColors.chartTertiary
+                val otherColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-@Composable
-private fun AnalyticsTopBar(
-    onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .background(StSurfaceContainerHigh.copy(alpha = 0.92f))
-            .statusBarsPadding()
-            .height(64.dp)
-            .padding(horizontal = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(
-            onClick = onNavigateBack,
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_arrow_back),
-                contentDescription = "Back",
-                tint = StOnSurface,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(Modifier.width(Spacing.xs))
-        Text(
-            text = "Analytics",
-            style = MaterialTheme.typography.headlineSmall,
-            color = StOnSurface,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Spacing.screenHorizontal,
+                        end = Spacing.screenHorizontal,
+                        top = Spacing.xs,
+                        bottom = 24.dp
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.md)
+                ) {
+                    item(key = "headline_kpi") {
+                        // Headline KPI block
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            EditorialGroupHeader(title = "Weekly activity")
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Text(
+                                    text = "${uiState.completedThisWeek}",
+                                    style = MaterialTheme.typography.displayLarge,
+                                    color = MaterialTheme.colorScheme.onBackground
+                                )
+                                Text(
+                                    text = "tasks completed this week",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(bottom = 8.dp)
+                                )
+                            }
+                        }
+                    }
 
-@Composable
-private fun WeeklyActivityCard(uiState: AnalyticsUiState) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = StSurfaceContainerLow),
-        border = BorderStroke(1.dp, StOutlineVariant.copy(alpha = 0.35f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.md)
-        ) {
-            // Header row: Weekly Activity + summary metrics
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.Top
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "WEEKLY ACTIVITY",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = StTextMuted,
-                        letterSpacing = 1.sp
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Row(verticalAlignment = Alignment.Bottom) {
-                        Text(
-                            text = "${uiState.completedThisWeek}",
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = StOnSurface,
-                            fontWeight = FontWeight.Bold
+                    item(key = "stat_strip") {
+                        // 3-column stat strip
+                        EditorialStatStrip(
+                            items = listOf(
+                                EditorialStatItem(
+                                    value = "${uiState.completionRatePercent}%",
+                                    label = "Completion"
+                                ),
+                                EditorialStatItem(
+                                    value = uiState.bestDay?.count?.toString() ?: "0",
+                                    label = uiState.bestDay?.let { "Best · ${it.dayLabel}" } ?: "Best day"
+                                ),
+                                EditorialStatItem(
+                                    value = "${uiState.totalCompletedTasks}/${uiState.totalTasks}",
+                                    label = "Total done"
+                                )
+                            )
                         )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = "tasks completed this week",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = StOnSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 4.dp)
-                        )
+                    }
+
+                    item(key = "weekly_chart") {
+                        // Category legend & stacked bar chart card
+                        TaskFlowCard(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentPadding = Spacing.mdLg
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LegendItem(label = "Work", color = workColor)
+                                LegendItem(label = "Personal", color = personalColor)
+                                LegendItem(label = "Learning", color = learningColor)
+                            }
+
+                            Spacer(modifier = Modifier.height(Spacing.md))
+
+                            WeeklyStackedBarChart(
+                                days = uiState.weeklyActivity,
+                                bestDay = uiState.bestDay?.dayLabel,
+                                workColor = workColor,
+                                personalColor = personalColor,
+                                learningColor = learningColor,
+                                otherColor = otherColor
+                            )
+                        }
+                    }
+
+                    item(key = "by_category") {
+                        // Breakdown by category
+                        Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                EditorialGroupHeader(title = "By category")
+                                Text(
+                                    text = if (uiState.totalCompletedTasks > 0) {
+                                        "${uiState.totalCompletedTasks} completed"
+                                    } else {
+                                        "No completions"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .border(1.dp, MaterialTheme.paperColors.line, MaterialTheme.shapes.medium)
+                            ) {
+                                uiState.categoryBreakdown.forEachIndexed { index, item ->
+                                    val barColor = when (item.key) {
+                                        "work" -> workColor
+                                        "personal" -> personalColor
+                                        "learning" -> learningColor
+                                        else -> otherColor
+                                    }
+                                    CategoryProgressRow(item = item, color = barColor)
+                                    if (index < uiState.categoryBreakdown.lastIndex) {
+                                        HorizontalDivider(
+                                            modifier = Modifier.padding(horizontal = Spacing.md),
+                                            thickness = 1.dp,
+                                            color = MaterialTheme.paperColors.line
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item(key = "goals_header") {
+                        EditorialGroupHeader(title = "Goals progress")
+                    }
+
+                    if (uiState.goals.isEmpty()) {
+                        item(key = "goals_empty") {
+                            TaskFlowCard(
+                                modifier = Modifier.fillMaxWidth(),
+                                contentPadding = Spacing.md
+                            ) {
+                                Text(
+                                    text = "No goals created yet. Add goals in the Goals tab to track progress here.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                    } else {
+                        itemsIndexed(
+                            items = uiState.goals,
+                            key = { _, goal -> goal.id }
+                        ) { _, goal ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(MaterialTheme.shapes.medium)
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .border(1.dp, MaterialTheme.paperColors.line, MaterialTheme.shapes.medium)
+                            ) {
+                                GoalAnalyticsRow(goal = goal)
+                            }
+                        }
                     }
                 }
             }
-
-            // Completion Rate & Best Day tiles
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                SummaryStatTile(
-                    value = "${uiState.completionRatePercent}%",
-                    label = "COMPLETION RATE",
-                    subtitle = "${uiState.totalCompletedTasks} of ${uiState.totalTasks} tasks",
-                    modifier = Modifier.weight(1f)
-                )
-                SummaryStatTile(
-                    value = uiState.bestDay?.count?.toString() ?: "0",
-                    label = if (uiState.bestDay != null) {
-                        "BEST DAY (${uiState.bestDay.dayLabel.uppercase()})"
-                    } else {
-                        "BEST DAY"
-                    },
-                    subtitle = if (uiState.bestDay != null) "Most active day" else "No completions yet",
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            // Category legend
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                LegendItem(label = "Work", color = ChartPurple)
-                LegendItem(label = "Personal", color = ChartTeal)
-                LegendItem(label = "Learning", color = ChartAmber)
-            }
-
-            // Stacked Bar Chart (Mon - Sun)
-            WeeklyStackedBarChart(
-                days = uiState.weeklyActivity,
-                bestDay = uiState.bestDay?.dayLabel
-            )
-        }
-    }
-}
-
-@Composable
-private fun SummaryStatTile(
-    value: String,
-    label: String,
-    subtitle: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier,
-        shape = RoundedCornerShape(12.dp),
-        color = StSurfaceContainer,
-        border = BorderStroke(1.dp, StOutlineVariant.copy(alpha = 0.35f))
-    ) {
-        Column(
-            modifier = Modifier.padding(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleLarge,
-                color = StOnSurface,
-                fontWeight = FontWeight.Bold
-            )
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = StOnSurfaceVariant,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 10.sp
-            )
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.labelSmall,
-                color = StTextMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                fontSize = 10.sp
-            )
         }
     }
 }
@@ -303,14 +288,14 @@ private fun LegendItem(label: String, color: Color) {
     ) {
         Box(
             modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
+                .size(9.dp)
+                .clip(RoundedCornerShape(2.dp))
                 .background(color)
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = StOnSurfaceVariant
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -318,12 +303,18 @@ private fun LegendItem(label: String, color: Color) {
 @Composable
 private fun WeeklyStackedBarChart(
     days: List<DailyCategoryCounts>,
-    bestDay: String?
+    bestDay: String?,
+    workColor: Color,
+    personalColor: Color,
+    learningColor: Color,
+    otherColor: Color
 ) {
     val maxDayTotal = (days.maxOfOrNull { it.total } ?: 0).coerceAtLeast(1)
     val yAxisTop = if (maxDayTotal <= 4) 4 else maxDayTotal
-    val gridColor = StOutlineVariant.copy(alpha = 0.35f)
-    val emptySlotColor = StSurfaceContainerHighest
+    val gridColor = MaterialTheme.paperColors.line
+    val emptySlotColor = MaterialTheme.paperColors.line
+    val mutedText = MaterialTheme.colorScheme.onSurfaceVariant
+    val avg = if (days.isNotEmpty()) days.map { it.total }.average().toFloat() else 0f
 
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
@@ -332,7 +323,6 @@ private fun WeeklyStackedBarChart(
                 .height(160.dp),
             verticalAlignment = Alignment.Bottom
         ) {
-            // Y-axis labels
             Column(
                 modifier = Modifier
                     .width(24.dp)
@@ -341,14 +331,13 @@ private fun WeeklyStackedBarChart(
                 verticalArrangement = Arrangement.SpaceBetween,
                 horizontalAlignment = Alignment.End
             ) {
-                Text("$yAxisTop", style = MaterialTheme.typography.labelSmall, color = StTextMuted, fontSize = 10.sp)
-                Text("${yAxisTop / 2}", style = MaterialTheme.typography.labelSmall, color = StTextMuted, fontSize = 10.sp)
-                Text("0", style = MaterialTheme.typography.labelSmall, color = StTextMuted, fontSize = 10.sp)
+                Text("$yAxisTop", style = MaterialTheme.typography.labelSmall, color = mutedText, fontSize = 10.sp)
+                Text("${yAxisTop / 2}", style = MaterialTheme.typography.labelSmall, color = mutedText, fontSize = 10.sp)
+                Text("0", style = MaterialTheme.typography.labelSmall, color = mutedText, fontSize = 10.sp)
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(8.dp))
 
-            // Canvas for gridlines + stacked bars
             Canvas(
                 modifier = Modifier
                     .weight(1f)
@@ -357,13 +346,23 @@ private fun WeeklyStackedBarChart(
                 val chartHeight = size.height
                 val chartWidth = size.width
 
-                // Draw 3 horizontal gridlines (top, middle, bottom)
                 listOf(0f, chartHeight / 2f, chartHeight).forEach { y ->
                     drawLine(
                         color = gridColor,
                         start = Offset(0f, y),
                         end = Offset(chartWidth, y),
                         strokeWidth = 1.dp.toPx()
+                    )
+                }
+
+                if (avg > 0f) {
+                    val avgY = chartHeight - (avg / yAxisTop.toFloat()).coerceIn(0f, 1f) * chartHeight
+                    drawLine(
+                        color = mutedText.copy(alpha = 0.55f),
+                        start = Offset(0f, avgY),
+                        end = Offset(chartWidth, avgY),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f)
                     )
                 }
 
@@ -375,7 +374,6 @@ private fun WeeklyStackedBarChart(
                     val leftX = centerX - barWidth / 2f
 
                     if (day.total == 0) {
-                        // Subtle baseline pill for empty days
                         val pillHeight = 4.dp.toPx()
                         drawRoundRect(
                             color = emptySlotColor,
@@ -385,10 +383,10 @@ private fun WeeklyStackedBarChart(
                         )
                     } else {
                         val segments = buildList {
-                            if (day.learning > 0) add(day.learning to ChartAmber)
-                            if (day.personal > 0) add(day.personal to ChartTeal)
-                            if (day.work > 0) add(day.work to ChartPurple)
-                            if (day.other > 0) add(day.other to StTextMuted)
+                            if (day.learning > 0) add(day.learning to learningColor)
+                            if (day.personal > 0) add(day.personal to personalColor)
+                            if (day.work > 0) add(day.work to workColor)
+                            if (day.other > 0) add(day.other to otherColor)
                         }
 
                         var currentBottom = chartHeight
@@ -412,9 +410,8 @@ private fun WeeklyStackedBarChart(
             }
         }
 
-        Spacer(Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-        // X-axis day labels (Mon..Sun)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -425,7 +422,7 @@ private fun WeeklyStackedBarChart(
                 Text(
                     text = day.label,
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isBest) StOnSurface else StTextMuted,
+                    color = if (isBest) MaterialTheme.colorScheme.onBackground else mutedText,
                     fontWeight = if (isBest) FontWeight.Bold else FontWeight.Normal,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.weight(1f)
@@ -436,235 +433,114 @@ private fun WeeklyStackedBarChart(
 }
 
 @Composable
-private fun CategoryBreakdownCard(
-    breakdown: List<CategoryBreakdownItem>,
-    totalCompleted: Int
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = StSurfaceContainerLow),
-        border = BorderStroke(1.dp, StOutlineVariant.copy(alpha = 0.35f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "BREAKDOWN BY CATEGORY",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = StTextMuted,
-                    letterSpacing = 1.sp
-                )
-                Text(
-                    text = if (totalCompleted > 0) "$totalCompleted completed" else "No completions",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StOnSurfaceVariant
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-                breakdown.forEach { item ->
-                    val color = when (item.key) {
-                        "work" -> ChartPurple
-                        "personal" -> ChartTeal
-                        "learning" -> ChartAmber
-                        else -> StTextMuted
-                    }
-                    CategoryProgressRow(item = item, color = color)
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun CategoryProgressRow(
     item: CategoryBreakdownItem,
     color: Color
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = StSurfaceContainer,
-        border = BorderStroke(1.dp, color.copy(alpha = 0.25f))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(10.dp)
-                            .clip(CircleShape)
-                            .background(color)
-                    )
-                    Text(
-                        text = item.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = StOnSurface,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = "${item.completedCount}",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = StOnSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "${item.percentage}%",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = StOnSurfaceVariant
-                    )
-                }
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(StSurfaceContainerHighest)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth(fraction = (item.percentage / 100f).coerceIn(0f, 1f))
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(3.dp))
+                        .size(10.dp)
+                        .clip(CircleShape)
                         .background(color)
                 )
-            }
-        }
-    }
-}
-
-@Composable
-private fun GoalsProgressCard(goals: List<Goal>) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = StSurfaceContainerLow),
-        border = BorderStroke(1.dp, StOutlineVariant.copy(alpha = 0.35f))
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.md),
-            verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-        ) {
-            Text(
-                text = "GOALS PROGRESS",
-                style = MaterialTheme.typography.labelMedium,
-                color = StTextMuted,
-                letterSpacing = 1.sp
-            )
-
-            if (goals.isEmpty()) {
                 Text(
-                    text = "No goals created yet. Add goals in the Goals tab to track progress here.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StOnSurfaceVariant
+                    text = item.label,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.Medium
                 )
-            } else {
-                goals.forEach { goal ->
-                    GoalProgressRow(goal = goal)
-                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = "${item.completedCount}",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    text = "${item.percentage}%",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
+
+        EditorialProgressBar(
+            progress = (item.percentage / 100f).coerceIn(0f, 1f),
+            fillColor = color
+        )
     }
 }
 
 @Composable
-private fun GoalProgressRow(goal: Goal) {
-    val pct = (goal.progress * 100f).toInt().coerceIn(0, 100)
-    val accent = if (goal.isCompleted) StTertiary else StPrimary
+private fun GoalAnalyticsRow(goal: Goal) {
+    val pct = (goal.progress * 100f).roundToInt().coerceIn(0, 100)
+    val accent = if (goal.isCompleted) {
+        MaterialTheme.paperColors.chartSecondary
+    } else {
+        MaterialTheme.colorScheme.primary
+    }
     val unitSuffix = if (goal.unit.isNotBlank()) " ${goal.unit}" else ""
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        color = StSurfaceContainer,
-        border = BorderStroke(1.dp, StOutlineVariant.copy(alpha = 0.3f))
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(Spacing.md),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.sm),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
             ) {
-                Row(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(text = goal.icon, fontSize = 18.sp)
-                    Column {
-                        Text(
-                            text = goal.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = StOnSurface,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "${goal.current} / ${goal.target}$unitSuffix",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = StOnSurfaceVariant
-                        )
-                    }
+                Text(text = goal.icon.ifBlank { "🎯" }, fontSize = 18.sp)
+                Column {
+                    Text(
+                        text = goal.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "${goal.current} / ${goal.target}$unitSuffix",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                Text(
-                    text = "$pct%",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = accent,
-                    fontWeight = FontWeight.Bold
-                )
             }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-                    .background(StSurfaceContainerHighest)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(fraction = goal.progress)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(3.dp))
-                        .background(accent)
-                )
-            }
+            Text(
+                text = "$pct%",
+                style = MaterialTheme.typography.titleMedium,
+                color = accent
+            )
         }
+
+        EditorialProgressBar(
+            progress = goal.progress,
+            fillColor = accent
+        )
     }
 }

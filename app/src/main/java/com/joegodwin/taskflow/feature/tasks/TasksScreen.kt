@@ -1,10 +1,7 @@
 package com.joegodwin.taskflow.feature.tasks
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,61 +13,65 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import com.joegodwin.taskflow.R
 import com.joegodwin.taskflow.core.di.RepositoryProvider
+import com.joegodwin.taskflow.core.ui.components.EditorialCheckbox
+import com.joegodwin.taskflow.core.ui.components.EditorialGroupHeader
+import com.joegodwin.taskflow.core.ui.components.EditorialPillChip
+import com.joegodwin.taskflow.core.ui.components.EditorialPriorityPill
+import com.joegodwin.taskflow.core.ui.components.EditorialProgressBar
+import com.joegodwin.taskflow.core.ui.components.ErrorState
+import com.joegodwin.taskflow.core.ui.components.LoadingState
+import com.joegodwin.taskflow.core.ui.components.TaskFlowCard
+import com.joegodwin.taskflow.core.ui.components.TaskFlowOutlineButton
 import com.joegodwin.taskflow.domain.model.Task
-import com.joegodwin.taskflow.domain.model.TaskPriority
-import com.joegodwin.taskflow.ui.theme.BorderSubtle
-import com.joegodwin.taskflow.ui.theme.PriorityHigh
-import com.joegodwin.taskflow.ui.theme.PriorityLow
-import com.joegodwin.taskflow.ui.theme.PriorityMedium
 import com.joegodwin.taskflow.ui.theme.Spacing
-import com.joegodwin.taskflow.ui.theme.StError
-import com.joegodwin.taskflow.ui.theme.StErrorContainer
-import com.joegodwin.taskflow.ui.theme.StOnSurface
-import com.joegodwin.taskflow.ui.theme.StOnSurfaceVariant
-import com.joegodwin.taskflow.ui.theme.StPrimary
-import com.joegodwin.taskflow.ui.theme.StPrimaryContainer
-import com.joegodwin.taskflow.ui.theme.StSurface
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHigh
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHighest
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerLow
-import com.joegodwin.taskflow.ui.theme.StTextMuted
-import com.joegodwin.taskflow.ui.theme.StatusError
+import com.joegodwin.taskflow.ui.theme.paperColors
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+private val taskDueDateFormatter: DateTimeFormatter =
+    DateTimeFormatter.ofPattern("d MMM", Locale.getDefault())
 
 /**
- * Tasks Screen — Stitch Tasks Dashboard.
- * Backed by the real backend via [TasksViewModel] and shared [TaskRepository].
+ * Tasks Screen — Paper Editorial Refined layout.
+ * Uses true [LazyColumn] item virtualization so large task lists compose and draw
+ * only visible rows on the main thread.
  */
 @Composable
 fun TasksScreen(
@@ -83,199 +84,204 @@ fun TasksScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    val filteredTasks = when (uiState.filter) {
-        TaskFilter.ALL -> uiState.tasks
-        TaskFilter.PENDING -> uiState.tasks.filter { !it.isCompleted }
-        TaskFilter.COMPLETED -> uiState.tasks.filter { it.isCompleted }
-    }
+    val totalCount = uiState.tasks.size
+    val pendingTasks = remember(uiState.tasks) { uiState.tasks.filter { !it.isCompleted } }
+    val completedTasks = remember(uiState.tasks) { uiState.tasks.filter { it.isCompleted } }
 
-    val pendingCount = uiState.tasks.count { !it.isCompleted }
-    val completedCount = uiState.tasks.count { it.isCompleted }
+    val filteredTasks = remember(uiState.tasks, uiState.filter, pendingTasks, completedTasks) {
+        when (uiState.filter) {
+            TaskFilter.ALL -> uiState.tasks
+            TaskFilter.PENDING -> pendingTasks
+            TaskFilter.COMPLETED -> completedTasks
+        }
+    }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(StSurface)
-            .statusBarsPadding()
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        // ── Top Header ──────────────────────────────────────────────────────
+        // Editorial header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
+                .padding(
+                    start = Spacing.screenHorizontal,
+                    end = Spacing.smMd,
+                    top = Spacing.smMd,
+                    bottom = Spacing.xs
+                ),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "Tasks",
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = StOnSurface
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
                 Text(
-                    text = "$pendingCount pending • $completedCount completed",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StOnSurfaceVariant
+                    text = if (totalCount == 0) {
+                        "No tasks captured yet"
+                    } else {
+                        "${pendingTasks.size} open · ${completedTasks.size} done"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
             IconButton(
-                onClick = viewModel::refresh,
-                modifier = Modifier
-                    .clip(CircleShape)
-                    .background(StSurfaceContainerHigh)
+                onClick = { viewModel.refresh() },
+                modifier = Modifier.size(Spacing.minTouchTarget)
             ) {
                 Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_nav_tasks_outline),
-                    contentDescription = "Refresh",
-                    tint = StPrimary,
-                    modifier = Modifier.size(20.dp)
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = "Refresh tasks",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
-        Spacer(Modifier.height(Spacing.xs))
+        // Subtle completion bar when tasks exist
+        if (totalCount > 0) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = Spacing.screenHorizontal)
+                    .padding(bottom = Spacing.smMd)
+            ) {
+                EditorialProgressBar(
+                    progress = completedTasks.size.toFloat() / totalCount.toFloat()
+                )
+            }
+        }
 
-        // ── Filter Chips ────────────────────────────────────────────────────
+        // Filter pill row
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = Spacing.md),
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = Spacing.screenHorizontal)
+                .padding(bottom = Spacing.smMd),
             horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
         ) {
-            FilterChip(
-                label = "All (${uiState.tasks.size})",
-                isSelected = uiState.filter == TaskFilter.ALL,
+            EditorialPillChip(
+                text = "All",
+                count = totalCount,
+                selected = uiState.filter == TaskFilter.ALL,
                 onClick = { viewModel.setFilter(TaskFilter.ALL) },
-                modifier = Modifier.weight(1f)
+                useAccentWhenSelected = true
             )
-            FilterChip(
-                label = "Pending ($pendingCount)",
-                isSelected = uiState.filter == TaskFilter.PENDING,
+            EditorialPillChip(
+                text = "Pending",
+                count = pendingTasks.size,
+                selected = uiState.filter == TaskFilter.PENDING,
                 onClick = { viewModel.setFilter(TaskFilter.PENDING) },
-                modifier = Modifier.weight(1f)
+                useAccentWhenSelected = true
             )
-            FilterChip(
-                label = "Completed ($completedCount)",
-                isSelected = uiState.filter == TaskFilter.COMPLETED,
+            EditorialPillChip(
+                text = "Completed",
+                count = completedTasks.size,
+                selected = uiState.filter == TaskFilter.COMPLETED,
                 onClick = { viewModel.setFilter(TaskFilter.COMPLETED) },
-                modifier = Modifier.weight(1f)
+                useAccentWhenSelected = true
             )
         }
 
-        Spacer(Modifier.height(Spacing.sm))
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.paperColors.line
+        )
 
-        // ── Task List / States ───────────────────────────────────────────────
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .weight(1f)
-        ) {
-            when {
-                uiState.isLoading && uiState.tasks.isEmpty() -> {
-                    // Full screen loading
-                    Column(
-                        modifier = Modifier.fillMaxSize(),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        CircularProgressIndicator(
-                            color = StPrimary,
-                            strokeWidth = 2.5.dp,
-                            modifier = Modifier.size(36.dp)
-                        )
-                        Spacer(Modifier.height(Spacing.md))
-                        Text(
-                            text = "Loading your tasks…",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = StTextMuted
-                        )
-                    }
+        when {
+            uiState.isLoading && uiState.tasks.isEmpty() -> {
+                LoadingState(
+                    modifier = Modifier.fillMaxSize(),
+                    isFullScreen = true,
+                    showSkeleton = true
+                )
+            }
+
+            uiState.errorMessage != null && uiState.tasks.isEmpty() -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(Spacing.screenHorizontal),
+                    contentAlignment = Alignment.Center
+                ) {
+                    ErrorState(
+                        message = uiState.errorMessage ?: "Couldn't load tasks.",
+                        onRetry = { viewModel.refresh() }
+                    )
                 }
+            }
 
-                uiState.errorMessage != null && uiState.tasks.isEmpty() -> {
-                    // Error state
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(Spacing.xl),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Text(
-                            text = uiState.errorMessage!!,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = StatusError
-                        )
-                        Spacer(Modifier.height(Spacing.md))
-                        TextButton(onClick = viewModel::refresh) {
-                            Text(text = "Try Again", color = StPrimary)
+            else -> {
+                val borderColor = MaterialTheme.paperColors.line
+                val surfaceColor = MaterialTheme.colorScheme.surface
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = Spacing.screenHorizontal,
+                        end = Spacing.screenHorizontal,
+                        top = Spacing.md,
+                        bottom = 84.dp
+                    )
+                ) {
+                    if (uiState.errorMessage != null) {
+                        item(key = "sync_error_banner") {
+                            SyncErrorBanner(
+                                message = uiState.errorMessage!!,
+                                onRetry = { viewModel.refresh() }
+                            )
+                            Spacer(modifier = Modifier.height(Spacing.md))
                         }
                     }
-                }
 
-                filteredTasks.isEmpty() -> {
-                    // Empty state
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(Spacing.xl),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.Center
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(CircleShape)
-                                .background(StSurfaceContainerHigh),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = ImageVector.vectorResource(R.drawable.ic_nav_tasks_outline),
-                                contentDescription = null,
-                                tint = StPrimary,
-                                modifier = Modifier.size(32.dp)
+                    if (filteredTasks.isEmpty()) {
+                        item(key = "empty_state") {
+                            TasksEmptyEditorialCard(filter = uiState.filter)
+                        }
+                    } else if (uiState.filter == TaskFilter.ALL && pendingTasks.isNotEmpty() && completedTasks.isNotEmpty()) {
+                        item(key = "open_header") {
+                            EditorialGroupHeader(
+                                title = "Open (${pendingTasks.size})",
+                                modifier = Modifier.padding(bottom = Spacing.sm)
                             )
                         }
-                        Spacer(Modifier.height(Spacing.md))
-                        Text(
-                            text = when (uiState.filter) {
-                                TaskFilter.ALL -> "No tasks yet"
-                                TaskFilter.PENDING -> "No pending tasks"
-                                TaskFilter.COMPLETED -> "No completed tasks yet"
-                            },
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            color = StOnSurface
+                        taskEditorialGroupSection(
+                            keyPrefix = "open_",
+                            tasks = pendingTasks,
+                            surfaceColor = surfaceColor,
+                            borderColor = borderColor,
+                            onToggle = { viewModel.toggleTaskCompletion(it) },
+                            onDelete = { viewModel.deleteTask(it.id) }
                         )
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text(
-                            text = "Tap the + button below to create a new task.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = StTextMuted
-                        )
-                    }
-                }
-
-                else -> {
-                    LazyColumn(
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = Spacing.md,
-                            end = Spacing.md,
-                            top = Spacing.sm,
-                            bottom = 88.dp // Space for bottom bar and FAB
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-                    ) {
-                        items(filteredTasks, key = { it.id }) { task ->
-                            TaskCardItem(
-                                task = task,
-                                onToggle = { viewModel.toggleTaskCompletion(task) },
-                                onDelete = { viewModel.deleteTask(task.id) }
+                        item(key = "done_header") {
+                            EditorialGroupHeader(
+                                title = "Completed (${completedTasks.size})",
+                                modifier = Modifier.padding(top = Spacing.lg, bottom = Spacing.sm)
                             )
                         }
+                        taskEditorialGroupSection(
+                            keyPrefix = "done_",
+                            tasks = completedTasks,
+                            surfaceColor = surfaceColor,
+                            borderColor = borderColor,
+                            onToggle = { viewModel.toggleTaskCompletion(it) },
+                            onDelete = { viewModel.deleteTask(it.id) }
+                        )
+                    } else {
+                        taskEditorialGroupSection(
+                            keyPrefix = "filtered_",
+                            tasks = filteredTasks,
+                            surfaceColor = surfaceColor,
+                            borderColor = borderColor,
+                            onToggle = { viewModel.toggleTaskCompletion(it) },
+                            onDelete = { viewModel.deleteTask(it.id) }
+                        )
                     }
                 }
             }
@@ -283,62 +289,165 @@ fun TasksScreen(
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// TaskCardItem — Stitch card component for a single task row
-// ─────────────────────────────────────────────────────────────────────────────
-@Composable
-private fun TaskCardItem(
-    task: Task,
-    onToggle: () -> Unit,
-    onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+private fun LazyListScope.taskEditorialGroupSection(
+    keyPrefix: String,
+    tasks: List<Task>,
+    surfaceColor: Color,
+    borderColor: Color,
+    onToggle: (Task) -> Unit,
+    onDelete: (Task) -> Unit
 ) {
-    val highPriorityBg = StErrorContainer.copy(alpha = 0.4f)
+    itemsIndexed(
+        items = tasks,
+        key = { _, task -> "$keyPrefix${task.id}" },
+        contentType = { _, _ -> "task_row" }
+    ) { index, task ->
+        val isFirst = index == 0
+        val isLast = index == tasks.lastIndex
+        val shape = RoundedCornerShape(
+            topStart = if (isFirst) 14.dp else 0.dp,
+            topEnd = if (isFirst) 14.dp else 0.dp,
+            bottomStart = if (isLast) 14.dp else 0.dp,
+            bottomEnd = if (isLast) 14.dp else 0.dp
+        )
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (task.isCompleted) StSurfaceContainerLow.copy(alpha = 0.6f) else StSurfaceContainerLow)
-            .border(1.dp, BorderSubtle, RoundedCornerShape(12.dp))
-            .padding(Spacing.smMd),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.smMd)
-    ) {
-        // Checkbox
-        Box(
+        Column(
             modifier = Modifier
-                .size(24.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (task.isCompleted) StPrimaryContainer else StSurfaceContainerHighest)
-                .border(
-                    width = 1.dp,
-                    color = if (task.isCompleted) StPrimary else BorderSubtle,
-                    shape = RoundedCornerShape(6.dp)
-                )
-                .clickable { onToggle() },
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .clip(shape)
+                .background(surfaceColor)
+                .drawBehind {
+                    val stroke = 1.dp.toPx()
+                    val half = stroke / 2f
+                    val r = 14.dp.toPx()
+                    val w = size.width
+                    val h = size.height
+
+                    when {
+                        isFirst && isLast -> {
+                            drawRoundRect(
+                                color = borderColor,
+                                topLeft = Offset(half, half),
+                                size = androidx.compose.ui.geometry.Size(w - stroke, h - stroke),
+                                cornerRadius = androidx.compose.ui.geometry.CornerRadius(r, r),
+                                style = Stroke(width = stroke)
+                            )
+                        }
+                        isFirst -> {
+                            val topPath = Path().apply {
+                                moveTo(half, h)
+                                lineTo(half, r)
+                                arcTo(
+                                    rect = Rect(half, half, half + 2 * r, half + 2 * r),
+                                    startAngleDegrees = 180f,
+                                    sweepAngleDegrees = 90f,
+                                    forceMoveTo = false
+                                )
+                                lineTo(w - half - r, half)
+                                arcTo(
+                                    rect = Rect(w - half - 2 * r, half, w - half, half + 2 * r),
+                                    startAngleDegrees = 270f,
+                                    sweepAngleDegrees = 90f,
+                                    forceMoveTo = false
+                                )
+                                lineTo(w - half, h)
+                            }
+                            drawPath(path = topPath, color = borderColor, style = Stroke(width = stroke))
+                        }
+                        isLast -> {
+                            val bottomPath = Path().apply {
+                                moveTo(half, 0f)
+                                lineTo(half, h - half - r)
+                                arcTo(
+                                    rect = Rect(half, h - half - 2 * r, half + 2 * r, h - half),
+                                    startAngleDegrees = 180f,
+                                    sweepAngleDegrees = -90f,
+                                    forceMoveTo = false
+                                )
+                                lineTo(w - half - r, h - half)
+                                arcTo(
+                                    rect = Rect(w - half - 2 * r, h - half - 2 * r, w - half, h - half),
+                                    startAngleDegrees = 90f,
+                                    sweepAngleDegrees = -90f,
+                                    forceMoveTo = false
+                                )
+                                lineTo(w - half, 0f)
+                            }
+                            drawPath(path = bottomPath, color = borderColor, style = Stroke(width = stroke))
+                        }
+                        else -> {
+                            drawLine(
+                                color = borderColor,
+                                start = Offset(half, 0f),
+                                end = Offset(half, h),
+                                strokeWidth = stroke
+                            )
+                            drawLine(
+                                color = borderColor,
+                                start = Offset(w - half, 0f),
+                                end = Offset(w - half, h),
+                                strokeWidth = stroke
+                            )
+                        }
+                    }
+                }
         ) {
-            if (task.isCompleted) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_nav_home_filled),
-                    contentDescription = "Completed",
-                    tint = StOnSurface,
-                    modifier = Modifier.size(14.dp)
+            TaskEditorialRow(
+                task = task,
+                onToggle = { onToggle(task) },
+                onDelete = { onDelete(task) }
+            )
+            if (!isLast) {
+                HorizontalDivider(
+                    modifier = Modifier.padding(horizontal = Spacing.md),
+                    thickness = 1.dp,
+                    color = borderColor
                 )
             }
         }
+    }
+}
 
-        // Details
+@Composable
+private fun TaskEditorialRow(
+    task: Task,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = Spacing.xs,
+                end = Spacing.xs,
+                top = Spacing.smMd,
+                bottom = Spacing.smMd
+            ),
+        verticalAlignment = Alignment.Top
+    ) {
+        EditorialCheckbox(
+            checked = task.isCompleted,
+            onCheckedChange = onToggle
+        )
+
+        Spacer(modifier = Modifier.width(Spacing.xs))
+
         Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+            modifier = Modifier
+                .weight(1f)
+                .padding(top = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = task.title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = if (task.isCompleted) StOnSurfaceVariant else StOnSurface,
-                textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                ),
+                color = if (task.isCompleted) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
             )
@@ -347,99 +456,125 @@ private fun TaskCardItem(
                 Text(
                     text = task.description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = StTextMuted,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
+                modifier = Modifier.padding(top = 2.dp)
             ) {
-                val priorityLabel = when (task.priority) {
-                    TaskPriority.HIGH -> "High"
-                    TaskPriority.MEDIUM -> "Medium"
-                    TaskPriority.LOW -> "Low"
+                EditorialPriorityPill(priority = task.priority)
+
+                if (task.category.isNotBlank() && task.category != "other") {
+                    Text(
+                        text = task.category.replaceFirstChar { it.uppercase() },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
-                when (task.priority) {
-                    TaskPriority.HIGH -> {
-                        TaskChip(label = priorityLabel, bgColor = highPriorityBg, textColor = StError)
-                    }
-                    TaskPriority.MEDIUM -> {
-                        TaskChip(label = priorityLabel, bgColor = StSurfaceContainerHigh, textColor = StOnSurfaceVariant)
-                    }
-                    TaskPriority.LOW -> {
-                        TaskChip(label = priorityLabel, bgColor = StSurfaceContainerHighest, textColor = StTextMuted)
+
+                task.dueDate?.let { epoch ->
+                    val dateLabel = remember(epoch) { formatTaskDueDate(epoch) }
+                    if (dateLabel.isNotEmpty()) {
+                        Text(
+                            text = dateLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
             }
         }
 
-        // Delete button
         IconButton(
             onClick = onDelete,
-            modifier = Modifier.size(32.dp)
+            modifier = Modifier.size(Spacing.minTouchTarget)
         ) {
             Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_nav_focus_outline),
-                contentDescription = "Delete task",
-                tint = StTextMuted.copy(alpha = 0.6f),
-                modifier = Modifier.size(16.dp)
+                imageVector = Icons.Default.Delete,
+                contentDescription = "Delete ${task.title}",
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp)
             )
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// FilterChip — animated filter pill
-// ─────────────────────────────────────────────────────────────────────────────
 @Composable
-private fun FilterChip(
-    label: String,
-    isSelected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val bgColor by animateColorAsState(
-        targetValue = if (isSelected) StPrimary else StSurfaceContainerHigh,
-        animationSpec = tween(durationMillis = 180),
-        label = "filterChipBg_$label"
-    )
-    val textColor by animateColorAsState(
-        targetValue = if (isSelected) Color.White else StOnSurfaceVariant,
-        animationSpec = tween(durationMillis = 180),
-        label = "filterChipText_$label"
-    )
+private fun TasksEmptyEditorialCard(filter: TaskFilter) {
+    val (heading, subtitle) = when (filter) {
+        TaskFilter.ALL -> "A clear page" to "Tap + to add a task for today."
+        TaskFilter.PENDING -> "Nothing left open" to "Everything on your list is checked off."
+        TaskFilter.COMPLETED -> "No completed tasks yet" to "Finished tasks will collect here."
+    }
 
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = modifier
-            .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(bgColor)
-            .clickable(onClick = onClick)
-            .padding(horizontal = Spacing.sm)
+    TaskFlowCard(
+        modifier = Modifier.fillMaxWidth(),
+        contentPadding = Spacing.lg
     ) {
         Text(
-            text = label,
-            color = textColor,
-            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-            style = MaterialTheme.typography.labelMedium,
-            fontSize = 12.5.sp,
-            maxLines = 1
+            text = heading,
+            style = MaterialTheme.typography.headlineSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+        Spacer(modifier = Modifier.height(Spacing.xs))
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
 
 @Composable
-private fun TaskChip(label: String, bgColor: Color, textColor: Color) {
-    Surface(shape = RoundedCornerShape(999.dp), color = bgColor) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            color = textColor,
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-        )
+private fun SyncErrorBanner(
+    message: String,
+    onRetry: () -> Unit
+) {
+    TaskFlowCard(
+        modifier = Modifier.fillMaxWidth(),
+        borderColor = MaterialTheme.colorScheme.error,
+        contentPadding = Spacing.md
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Sync warning",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.error
+                )
+                Text(
+                    text = message,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Spacer(modifier = Modifier.width(Spacing.sm))
+            TaskFlowOutlineButton(
+                text = "Retry",
+                onClick = onRetry,
+                fillWidth = false
+            )
+        }
+    }
+}
+
+private fun formatTaskDueDate(epochMillis: Long): String {
+    return try {
+        Instant.ofEpochMilli(epochMillis)
+            .atZone(ZoneId.systemDefault())
+            .format(taskDueDateFormatter)
+    } catch (_: Exception) {
+        ""
     }
 }

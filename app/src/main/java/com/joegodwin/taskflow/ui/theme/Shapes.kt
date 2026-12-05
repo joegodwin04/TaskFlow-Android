@@ -12,19 +12,23 @@ import androidx.compose.ui.unit.dp
 // ─────────────────────────────────────────────────────────────────────────────
 
 val TaskFlowShapes = Shapes(
-    /** Chips, small badges, tags. */
-    extraSmall = RoundedCornerShape(4.dp),
+    /** Checkboxes, badges, paper report preview card. */
+    extraSmall = RoundedCornerShape(6.dp),
 
-    /** Text fields, compact buttons, snackbars. */
-    small      = RoundedCornerShape(8.dp),
+    /** Text fields, stacked chart columns, inline alert banners. */
+    small      = RoundedCornerShape(12.dp),
 
-    /** Standard cards, dialogs, bottom sheet handles. */
-    medium     = RoundedCornerShape(12.dp),
+    /** Flat Paper Editorial cards, KPI boxes, snackbars. */
+    medium     = RoundedCornerShape(14.dp),
 
-    /** Primary action buttons, FABs, large cards. */
-    large      = RoundedCornerShape(16.dp),
+    /** Squircle FAB (54 dp) and prominent rounded containers. */
+    large      = RoundedCornerShape(18.dp),
 
-    /** Bottom sheets, full-bleed modals. */
-    extraLarge = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp,
-                                    bottomStart = 0.dp,  bottomEnd = 0.dp)
+    /** Modal bottom sheets with top 26 dp rounding. */
+    extraLarge = RoundedCornerShape(
+        topStart = 26.dp,
+        topEnd = 26.dp,
+        bottomStart = 0.dp,
+        bottomEnd = 0.dp
+    )
 )

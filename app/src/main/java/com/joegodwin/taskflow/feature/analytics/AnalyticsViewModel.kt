@@ -8,11 +8,13 @@ import com.joegodwin.taskflow.domain.model.Goal
 import com.joegodwin.taskflow.domain.model.Task
 import com.joegodwin.taskflow.domain.repository.GoalRepository
 import com.joegodwin.taskflow.domain.repository.TaskRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.DayOfWeek
 import java.time.Instant
 import java.time.LocalDate
@@ -102,7 +104,9 @@ class AnalyticsViewModel(
                         }
                     }
                     is Resource.Success -> {
-                        val computed = computeTaskAnalytics(resource.data)
+                        val computed = withContext(Dispatchers.Default) {
+                            computeTaskAnalytics(resource.data)
+                        }
                         _uiState.update { state ->
                             state.copy(
                                 isLoading = false,

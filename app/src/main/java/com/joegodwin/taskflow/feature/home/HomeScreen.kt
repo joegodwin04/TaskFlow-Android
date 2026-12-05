@@ -6,40 +6,35 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
@@ -47,52 +42,34 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.joegodwin.taskflow.R
 import com.joegodwin.taskflow.core.di.RepositoryProvider
+import com.joegodwin.taskflow.core.ui.components.EditorialCheckbox
+import com.joegodwin.taskflow.core.ui.components.EditorialPriorityPill
+import com.joegodwin.taskflow.core.ui.components.EditorialProgressBar
+import com.joegodwin.taskflow.core.ui.components.ErrorState
+import com.joegodwin.taskflow.core.ui.components.LoadingState
+import com.joegodwin.taskflow.core.ui.components.PaperHairlineList
+import com.joegodwin.taskflow.core.ui.components.SectionHeader
+import com.joegodwin.taskflow.core.ui.components.TaskFlowCard
+import com.joegodwin.taskflow.core.ui.components.TaskFlowOutlineButton
+import com.joegodwin.taskflow.core.ui.components.TaskFlowPrimaryButton
+import com.joegodwin.taskflow.domain.model.Goal
 import com.joegodwin.taskflow.domain.model.Task
 import com.joegodwin.taskflow.domain.model.TaskPriority
 import com.joegodwin.taskflow.ui.theme.Spacing
-import com.joegodwin.taskflow.ui.theme.StError
-import com.joegodwin.taskflow.ui.theme.StErrorContainer
-import com.joegodwin.taskflow.ui.theme.StOnSurface
-import com.joegodwin.taskflow.ui.theme.StOnSurfaceVariant
-import com.joegodwin.taskflow.ui.theme.StOnTertiary
-import com.joegodwin.taskflow.ui.theme.StOutline
-import com.joegodwin.taskflow.ui.theme.StOutlineVariant
-import com.joegodwin.taskflow.ui.theme.StPrimary
-import com.joegodwin.taskflow.ui.theme.StPrimaryContainer
-import com.joegodwin.taskflow.ui.theme.StSecondary
-import com.joegodwin.taskflow.ui.theme.StSecondaryContainer
-import com.joegodwin.taskflow.ui.theme.StSurface
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainer
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHigh
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHighest
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerLow
-import com.joegodwin.taskflow.ui.theme.StTertiary
-import com.joegodwin.taskflow.ui.theme.StTertiaryContainer
-import com.joegodwin.taskflow.ui.theme.StTextMuted
-import com.joegodwin.taskflow.ui.theme.StatusError
+import com.joegodwin.taskflow.ui.theme.paperColors
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.format.DateTimeFormatter
-import java.time.temporal.IsoFields
 import java.util.Locale
 
-// ─────────────────────────────────────────────────────────────────────────────
-// HomeScreen — Stitch Home Dashboard (screen taskflow_home_dashboard)
-//
-// Layout (top → bottom):
-//   1. Fixed top-bar     — TaskFlow logo, notification bell, avatar
-//   2. Greeting section  — sync status, week badge, user name + date, calendar icon
-//   3. Metrics grid      — 3-column: Tasks / Focus / Habits with mini progress bars
-//   4. Deep Work banner  — Focus Mode card with 25-min session and Start button
-//   5. Today's Tasks     — list rows with checkboxes, chips, time; "View All" link
-//   6. Daily Habits      — 2×2 grid with streak indicators and completion toggles
-//   7. Quarterly Goals   — vertical list with progress bars and metadata
-// ─────────────────────────────────────────────────────────────────────────────
-
+/**
+ * Home Screen — Paper Editorial Refined layout.
+ * Backed by [HomeViewModel] for real tasks, goals, and authenticated user greeting.
+ */
 @Composable
 fun HomeScreen(
     navController: NavController,
@@ -112,1176 +89,490 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
 
-    Box(
+    val todayFormatted = remember {
+        LocalDate.now().format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.getDefault()))
+    }
+    val greetingPrefix = remember {
+        when (LocalTime.now().hour) {
+            in 0..11 -> "Good morning"
+            in 12..16 -> "Good afternoon"
+            else -> "Good evening"
+        }
+    }
+    val userInitials = remember(uiState.userName) {
+        val parts = uiState.userName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+        when {
+            parts.size >= 2 -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
+            parts.size == 1 -> parts[0].take(2).uppercase()
+            else -> "TF"
+        }
+    }
+
+    val pendingTasks = remember(uiState.tasks) { uiState.tasks.filter { !it.isCompleted } }
+    val completedCount = uiState.tasks.size - pendingTasks.size
+    val totalCount = uiState.tasks.size
+    val progressPercent = if (totalCount > 0) (completedCount * 100 / totalCount) else 0
+    val nextTask = pendingTasks.firstOrNull()
+
+    Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(StSurface)
+            .background(MaterialTheme.colorScheme.background)
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = Spacing.screenHorizontal)
+            .padding(top = Spacing.xs, bottom = 80.dp)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                // Top content starts below the fixed header (64 dp)
-                .padding(top = 64.dp, bottom = Spacing.xl)
+        // Quiet editorial utility bar (brand + notifications + profile avatar)
+        HomeTopUtilityRow(
+            initials = userInitials,
+            onNavigateToNotifications = onNavigateToNotifications,
+            onNavigateToProfile = onNavigateToProfile
+        )
+
+        Spacer(Modifier.height(Spacing.xs))
+
+        // Date & editorial greeting masthead
+        Text(
+            text = todayFormatted,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = "$greetingPrefix, ${uiState.userName}.",
+            style = MaterialTheme.typography.headlineLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+        Spacer(Modifier.height(4.dp))
+        val leadText = when {
+            uiState.isLoading && uiState.tasks.isEmpty() -> "Loading your plan for today…"
+            pendingTasks.isNotEmpty() -> {
+                val noun = if (pendingTasks.size == 1) "task" else "tasks"
+                "${pendingTasks.size} $noun left today · focus on what matters most."
+            }
+            uiState.tasks.isNotEmpty() -> "Everything planned for today is done."
+            else -> "Three things matter most today."
+        }
+        Text(
+            text = leadText,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Spacer(Modifier.height(Spacing.md))
+
+        // Paper Editorial "Up next" left-accent callout (.next)
+        UpNextFocusCallout(
+            nextTask = nextTask,
+            isFocusTimerRunning = isFocusTimerRunning,
+            focusTimerDisplay = focusTimerDisplay,
+            onStartFocusSession = onStartFocusSession,
+            onViewTasks = onNavigateToTasks
+        )
+
+        // Today progress & tasks list (.card.lst)
+        SectionHeader(
+            title = "Today",
+            actionText = "All tasks",
+            onActionClick = onNavigateToTasks
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            // ── 2. Greeting section ──────────────────────────────────────────
-            GreetingSection(
-                userName = uiState.userName,
-                modifier = Modifier.padding(horizontal = Spacing.md)
+            Text(
+                text = "$completedCount of $totalCount done",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
             )
-
-            Spacer(Modifier.height(Spacing.md))
-
-            // ── 3. Metrics grid ──────────────────────────────────────────────
-            MetricsGrid(
-                tasks = uiState.tasks,
-                modifier = Modifier.padding(horizontal = Spacing.md)
+            Text(
+                text = "$progressPercent%",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
+        Spacer(Modifier.height(Spacing.sm))
+        EditorialProgressBar(
+            progress = if (totalCount > 0) completedCount.toFloat() / totalCount else 0f
+        )
+        Spacer(Modifier.height(Spacing.sm))
 
-            Spacer(Modifier.height(Spacing.md))
-
-            // ── 4. Deep Work focus banner ────────────────────────────────────
-            DeepWorkBanner(
-                tasks = uiState.tasks,
-                isFocusTimerRunning = isFocusTimerRunning,
-                focusTimerDisplay = focusTimerDisplay,
-                onStartSession = onStartFocusSession,
-                modifier = Modifier.padding(horizontal = Spacing.md)
-            )
-
-            Spacer(Modifier.height(Spacing.lg))
-
-            // ── 5. Today's Tasks ─────────────────────────────────────────────
-            TodaysTasksSection(
-                tasks = uiState.tasks,
-                isLoading = uiState.isLoading,
-                errorMessage = uiState.errorMessage,
-                onToggleTask = viewModel::toggleTaskCompletion,
-                onRetry = viewModel::refresh,
-                onViewAll = onNavigateToTasks,
-                modifier = Modifier.padding(horizontal = Spacing.md)
-            )
-
-            Spacer(Modifier.height(Spacing.lg))
-
-            // ── 6. Daily Habits ──────────────────────────────────────────────
-            DailyHabitsSection(modifier = Modifier.padding(horizontal = Spacing.md))
-
-            Spacer(Modifier.height(Spacing.lg))
-
-            // ── 7. Quarterly Goals ───────────────────────────────────────────
-            QuarterlyGoalsSection(modifier = Modifier.padding(horizontal = Spacing.md))
+        when {
+            uiState.isLoading && uiState.tasks.isEmpty() -> {
+                LoadingState(isFullScreen = false, showSkeleton = true)
+            }
+            uiState.errorMessage != null && uiState.tasks.isEmpty() -> {
+                ErrorState(
+                    message = uiState.errorMessage!!,
+                    title = "Couldn't load your tasks",
+                    onRetry = viewModel::refresh
+                )
+            }
+            uiState.tasks.isEmpty() -> {
+                TaskFlowCard(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "A clear day.",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "Nothing planned yet. Tap + to add a task.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            else -> {
+                val orderedTasks = remember(uiState.tasks) {
+                    (uiState.tasks.filter { !it.isCompleted } + uiState.tasks.filter { it.isCompleted })
+                        .take(4)
+                }
+                PaperHairlineList {
+                    orderedTasks.forEachIndexed { index, task ->
+                        EditorialHomeTaskRow(
+                            task = task,
+                            onToggle = { viewModel.toggleTaskCompletion(task) },
+                            onOpenTasks = onNavigateToTasks
+                        )
+                        if (index < orderedTasks.lastIndex) {
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = MaterialTheme.paperColors.line
+                            )
+                        }
+                    }
+                }
+            }
         }
 
-        // ── 1. Fixed top-bar (above scrolling content) ───────────────────────
-        HomeTopBar(
-            onNavigateToNotifications = onNavigateToNotifications,
-            onNavigateToProfile = onNavigateToProfile,
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
+        // Daily habits (local sample UI — preserved as in existing HomeScreen)
+        SectionHeader(title = "Habits")
+        SampleDailyHabitsList()
+
+        // Active Goal in focus (uses real goals from HomeViewModel when loaded)
+        SectionHeader(title = "Goal in focus")
+        val featuredGoal = uiState.goals.firstOrNull { !it.isCompleted } ?: uiState.goals.firstOrNull()
+        if (featuredGoal != null) {
+            GoalInFocusBlock(goal = featuredGoal)
+        } else {
+            Text(
+                text = "No active goals yet. Add one in the Goals tab.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        // Calm editorial weekly story summary
+        SectionHeader(title = "This week")
+        Text(
+            text = if (totalCount > 0) {
+                "You have completed $completedCount of $totalCount tasks ($progressPercent%). " +
+                    "Stay steady with focused blocks to finish the remaining ${pendingTasks.size}."
+            } else {
+                "Start a 25-minute focus block or add your top priority for the day."
+            },
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onBackground
         )
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 1. Top bar — fixed, rendered above the scroll column
-//    Left: app logo icon + "TASKFLOW" label + "Dashboard" title
-//    Right: notification bell + avatar circle
-// ─────────────────────────────────────────────────────────────────────────────
 @Composable
-private fun HomeTopBar(
-    onNavigateToNotifications: () -> Unit = {},
-    onNavigateToProfile: () -> Unit = {},
-    modifier: Modifier = Modifier
+private fun HomeTopUtilityRow(
+    initials: String,
+    onNavigateToNotifications: () -> Unit,
+    onNavigateToProfile: () -> Unit
 ) {
     Row(
-        modifier = modifier
-            .background(StSurface.copy(alpha = 0.95f))
-            .statusBarsPadding()
-            .height(64.dp)
-            .padding(horizontal = Spacing.md),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Logo + wordmark
+        Text(
+            text = "TaskFlow",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(StPrimaryContainer),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                    contentDescription = "TaskFlow Logo",
-                    tint = StOnSurface,
-                    modifier = Modifier.size(20.dp)
-                )
-            }
-            Column {
-                Text(
-                    text = "TASKFLOW",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        letterSpacing = 1.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = StPrimary
-                )
-                Text(
-                    text = "Dashboard",
-                    style = MaterialTheme.typography.headlineSmall.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = StOnSurface
-                )
-            }
-        }
-
-        // Action icons
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // Notification bell
             IconButton(
                 onClick = onNavigateToNotifications,
-                modifier = Modifier.size(44.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = ImageVector.vectorResource(R.drawable.ic_bell),
                     contentDescription = "Notifications",
-                    tint = StOnSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            // Avatar circle
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(StPrimary)
-                    .clickable { onNavigateToProfile() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_nav_profile_filled),
-                    contentDescription = "View Profile",
-                    tint = StOnSurface,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 2. Greeting section
-//    Row 1: sync indicator dot + "All changes synced • Offline ready" + "Week [N]" chip
-//    Row 2: "Good morning, Alex" headline + date text + calendar icon
-// ─────────────────────────────────────────────────────────────────────────────
-@Composable
-private fun GreetingSection(
-    userName: String = "TaskFlow User",
-    modifier: Modifier = Modifier
-) {
-    val today = remember { LocalDate.now() }
-    val weekNumber = remember { today.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR) }
-    val formattedDate = remember {
-        today.format(DateTimeFormatter.ofPattern("EEEE, MMM d", Locale.getDefault()))
-    }
-
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        // Sync status row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(StTertiary)
-                )
-                Text(
-                    text = "All changes synced • Offline ready",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = StOnSurfaceVariant
-                )
-            }
-            // Week badge
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = StSurfaceContainerHigh
-            ) {
-                Text(
-                    text = "Week $weekNumber",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StOnSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                )
-            }
-        }
-
-        // Name + date + calendar icon
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Column {
-                Text(
-                    text = "Good morning, $userName",
-                    style = MaterialTheme.typography.headlineLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp
-                    ),
-                    color = StOnSurface
-                )
-                Text(
-                    text = formattedDate,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = StOnSurfaceVariant
-                )
-            }
-            Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(StSurfaceContainerHigh),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_calendar),
-                    contentDescription = "Calendar",
-                    tint = StPrimary,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp)
                 )
             }
-        }
-    }
-}
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 3. Metrics grid — Tasks / Focus / Habits in a 3-column row
-// ─────────────────────────────────────────────────────────────────────────────
-@Composable
-private fun MetricsGrid(
-    tasks: List<Task>,
-    modifier: Modifier = Modifier
-) {
-    val completedCount = tasks.count { it.isCompleted }
-    val totalCount = tasks.size
-    val progress = if (totalCount > 0) completedCount.toFloat() / totalCount else 0.62f
-    val taskValue = if (totalCount > 0) "$completedCount/$totalCount" else "5/8"
-
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-    ) {
-        MetricCard(
-            label = "Tasks",
-            value = taskValue,
-            subLabel = "Done",
-            progress = progress,
-            accentColor = StPrimary,
-            iconRes = R.drawable.ic_checklist,
-            modifier = Modifier.weight(1f)
-        )
-        MetricCard(
-            label = "Focus",
-            value = "1h 45m",
-            subLabel = null,
-            progress = 0.58f,
-            accentColor = StSecondary,
-            iconRes = R.drawable.ic_timer,
-            modifier = Modifier.weight(1f)
-        )
-        MetricCard(
-            label = "Habits",
-            value = "4/5",
-            subLabel = "Active",
-            progress = 0.80f,
-            accentColor = StTertiary,
-            iconRes = R.drawable.ic_flame,
-            modifier = Modifier.weight(1f)
-        )
-    }
-}
-
-@Composable
-private fun MetricCard(
-    label: String,
-    value: String,
-    subLabel: String?,
-    progress: Float,
-    accentColor: Color,
-    iconRes: Int,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(StSurfaceContainerLow)
-            .padding(Spacing.smMd),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        // Label row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall,
-                color = StOnSurfaceVariant
-            )
-            Icon(
-                imageVector = ImageVector.vectorResource(iconRes),
-                contentDescription = null,
-                tint = accentColor,
-                modifier = Modifier.size(16.dp)
-            )
-        }
-        // Value
-        Row(verticalAlignment = Alignment.Bottom) {
-            Text(
-                text = value,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                color = StOnSurface
-            )
-            if (subLabel != null) {
-                Spacer(Modifier.width(4.dp))
-                Text(
-                    text = subLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StOnSurfaceVariant
-                )
-            }
-        }
-        // Mini progress bar
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(6.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(StSurfaceContainerHighest)
-        ) {
             Box(
                 modifier = Modifier
-                    .fillMaxWidth(progress.coerceIn(0f, 1f))
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(accentColor)
-            )
-        }
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 4. Deep Work Focus Banner
-//    Header: bolt icon + "Focus Mode" label + "Deep Work Session" title + "25m Block" chip
-//    Content row: target task name + 25:00 timer display
-//    CTA: "Start Session" button (cobalt primary, full-width)
-// ─────────────────────────────────────────────────────────────────────────────
-@Composable
-private fun DeepWorkBanner(
-    tasks: List<Task> = emptyList(),
-    isFocusTimerRunning: Boolean = false,
-    focusTimerDisplay: String? = null,
-    onStartSession: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // Pick the first incomplete task or fallback cleanly
-    val targetTaskTitle = tasks.firstOrNull { !it.isCompleted }?.title ?: "Free focus session"
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(StSurfaceContainerLow)
-            .clickable { onStartSession() }
-            .padding(Spacing.md),
-        verticalArrangement = Arrangement.spacedBy(Spacing.smMd)
-    ) {
-        // Header row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onNavigateToProfile),
+                contentAlignment = Alignment.Center
             ) {
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(StSurfaceContainerHigh),
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.paperColors.tint)
+                        .border(1.dp, MaterialTheme.paperColors.line, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_timer),
-                        contentDescription = null,
-                        tint = if (isFocusTimerRunning) StTertiary else StPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-                Column {
                     Text(
-                        text = if (isFocusTimerRunning) "POMODORO • RUNNING" else "POMODORO • FOCUS TIMER",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            letterSpacing = 0.8.sp,
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = if (isFocusTimerRunning) StTertiary else StPrimary
-                    )
-                    Text(
-                        text = "Deep Work Session",
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
-                        color = StOnSurface
+                        text = initials,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
-            // Block duration chip
-            Surface(
-                shape = RoundedCornerShape(4.dp),
-                color = StSurfaceContainerHigh
-            ) {
-                Text(
-                    text = if (isFocusTimerRunning) "Active" else "25m Block",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (isFocusTimerRunning) StTertiary else StOnSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                )
-            }
-        }
-
-        // Task + timer row
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(8.dp))
-                .background(StSurfaceContainer)
-                .padding(Spacing.smMd),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Target Task",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StOnSurfaceVariant
-                )
-                Text(
-                    text = targetTaskTitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                    color = StOnSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Text(
-                text = focusTimerDisplay ?: "25:00",
-                style = MaterialTheme.typography.headlineMedium.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = (-0.5).sp,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = if (isFocusTimerRunning) StTertiary else StOnSurface
-            )
-        }
-
-        // CTA button
-        Button(
-            onClick = onStartSession,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(48.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = StPrimaryContainer,
-                contentColor = StOnSurface
-            ),
-            shape = RoundedCornerShape(8.dp)
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_play_arrow),
-                contentDescription = null,
-                modifier = Modifier.size(20.dp)
-            )
-            Spacer(Modifier.width(Spacing.sm))
-            Text(
-                text = if (focusTimerDisplay != null) "Open Focus Timer" else "Start Focus Timer",
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontWeight = FontWeight.SemiBold
-                )
-            )
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 5. Today's Tasks
-// ─────────────────────────────────────────────────────────────────────────────
-
 @Composable
-private fun TodaysTasksSection(
-    tasks: List<Task>,
-    isLoading: Boolean,
-    errorMessage: String?,
-    onToggleTask: (Task) -> Unit,
-    onRetry: () -> Unit,
-    onViewAll: () -> Unit,
-    modifier: Modifier = Modifier
+private fun UpNextFocusCallout(
+    nextTask: Task?,
+    isFocusTimerRunning: Boolean,
+    focusTimerDisplay: String?,
+    onStartFocusSession: () -> Unit,
+    onViewTasks: () -> Unit
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Today's Tasks",
-                    style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = StOnSurface
-                )
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = StSurfaceContainerHigh
-                ) {
-                    val remaining = tasks.count { !it.isCompleted }
-                    Text(
-                        text = if (tasks.isEmpty()) "3 remaining" else if (remaining == 0) "All done!" else "$remaining remaining",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                        color = StOnSurface,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                    )
-                }
-            }
-            Row(
-                modifier = Modifier.clickable { onViewAll() },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Text(
-                    text = "View All",
-                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = StPrimary
-                )
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
-                    contentDescription = null,
-                    tint = StPrimary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-        }
-
-        if (isLoading && tasks.isEmpty()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(StSurfaceContainerLow)
-                    .padding(Spacing.lg),
-                contentAlignment = Alignment.Center
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = StPrimary,
-                        strokeWidth = 2.dp
-                    )
-                    Text(
-                        text = "Loading tasks…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = StTextMuted
-                    )
-                }
-            }
-        } else if (errorMessage != null && tasks.isEmpty()) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(StSurfaceContainerLow)
-                    .padding(Spacing.md),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(Spacing.xs)
-            ) {
-                Text(
-                    text = errorMessage,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StatusError
-                )
-                TextButton(onClick = onRetry) {
-                    Text(text = "Retry", color = StPrimary)
-                }
-            }
-        } else if (tasks.isEmpty()) {
-            // Display reference tasks as defaults when no tasks yet from backend
-            ReferenceTasksList(onToggleTask = onToggleTask)
-        } else {
-            // Show up to 5 real tasks from repository
-            tasks.take(5).forEachIndexed { index, task ->
-                TaskRow(
-                    task = task,
-                    index = index,
-                    onToggle = { onToggleTask(task) }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun ReferenceTasksList(onToggleTask: (Task) -> Unit) {
-    val sampleTasks = remember {
-        listOf(
-            Task(
-                id = "ref_1",
-                title = "Finalize Q4 Architecture Roadmap",
-                isCompleted = false,
-                priority = TaskPriority.HIGH
-            ),
-            Task(
-                id = "ref_2",
-                title = "Review pull request #142 for Auth service",
-                isCompleted = false,
-                priority = TaskPriority.MEDIUM
-            ),
-            Task(
-                id = "ref_3",
-                title = "Weekly team retrospective sync",
-                isCompleted = false,
-                priority = TaskPriority.MEDIUM
-            ),
-            Task(
-                id = "ref_4",
-                title = "Daily Standup & Slack triage",
-                isCompleted = true,
-                priority = TaskPriority.LOW
-            )
-        )
-    }
-
-    val taskState = remember { mutableStateMapOf<String, Boolean>("ref_4" to true) }
-
-    sampleTasks.forEachIndexed { index, task ->
-        val isCompleted = taskState[task.id] ?: false
-        val currentTask = task.copy(isCompleted = isCompleted)
-        TaskRow(
-            task = currentTask,
-            index = index,
-            onToggle = {
-                val newState = !isCompleted
-                taskState[task.id] = newState
-                onToggleTask(currentTask.copy(isCompleted = newState))
-            }
-        )
-    }
-}
-
-@Composable
-private fun TaskRow(
-    task: Task,
-    index: Int = 0,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val highPriorityBg = StErrorContainer.copy(alpha = 0.4f)
-    val defaultTime = when (index % 4) {
-        0 -> "11:30 AM"
-        1 -> "2:00 PM"
-        2 -> "4:15 PM"
-        else -> "9:00 AM"
-    }
-    val defaultCategory = when (index % 4) {
-        0 -> "Work"
-        1 -> "Dev"
-        2 -> "Team"
-        else -> "Routine"
-    }
-
     Row(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(if (task.isCompleted) StSurfaceContainerLow.copy(alpha = 0.6f) else StSurfaceContainerLow)
-            .clickable { onToggle() }
-            .padding(Spacing.smMd),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.smMd)
+            .height(IntrinsicSize.Min)
     ) {
-        // Checkbox (24×24 dp, rounded 4dp)
+        // 3 dp left accent border (.next)
         Box(
             modifier = Modifier
-                .size(24.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(if (task.isCompleted) StPrimaryContainer else StSurfaceContainerHighest)
-                .then(
-                    if (!task.isCompleted) Modifier.border(1.dp, StOutlineVariant, RoundedCornerShape(4.dp))
-                    else Modifier
-                ),
-            contentAlignment = Alignment.Center
+                .width(3.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.primary)
+        )
+        Spacer(Modifier.width(14.dp))
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 2.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            if (task.isCompleted) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_check),
-                    contentDescription = "Done",
-                    tint = StOnSurface,
-                    modifier = Modifier.size(16.dp)
+            val eyebrow = if (isFocusTimerRunning) "POMODORO • RUNNING" else "UP NEXT"
+            Text(
+                text = eyebrow,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+            Text(
+                text = nextTask?.title ?: "Deep Work Session",
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            val priorityText = when (nextTask?.priority) {
+                TaskPriority.HIGH -> "High priority"
+                TaskPriority.LOW -> "Low priority"
+                else -> "Medium priority"
+            }
+            val subline = if (isFocusTimerRunning && !focusTimerDisplay.isNullOrBlank()) {
+                "$focusTimerDisplay remaining · $priorityText"
+            } else {
+                "25 min block · $priorityText"
+            }
+            Text(
+                text = subline,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            Spacer(Modifier.height(Spacing.xs))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TaskFlowPrimaryButton(
+                    text = if (isFocusTimerRunning) "Open focus" else "Start focus",
+                    onClick = onStartFocusSession,
+                    fillWidth = false
+                )
+                TaskFlowOutlineButton(
+                    text = "Tasks",
+                    onClick = onViewTasks,
+                    fillWidth = false
                 )
             }
         }
+    }
+}
 
-        // Task details
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+@Composable
+private fun EditorialHomeTaskRow(
+    task: Task,
+    onToggle: () -> Unit,
+    onOpenTasks: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable(onClick = onOpenTasks)
+            .padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        EditorialCheckbox(
+            checked = task.isCompleted,
+            onCheckedChange = onToggle
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(vertical = 6.dp)
+        ) {
             Text(
                 text = task.title,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = if (task.isCompleted) StOnSurfaceVariant else StOnSurface,
-                textDecoration = if (task.isCompleted) TextDecoration.LineThrough else null,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    textDecoration = if (task.isCompleted) TextDecoration.LineThrough else TextDecoration.None
+                ),
+                color = if (task.isCompleted) {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onBackground
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis
+            )
+            val meta = buildString {
+                append(task.category.replaceFirstChar { it.uppercase() })
+                if (!task.description.isNullOrBlank()) {
+                    append(" · ")
+                    append(task.description)
+                }
+            }
+            Text(
+                text = meta,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
+        }
+        Spacer(Modifier.width(Spacing.xs))
+        EditorialPriorityPill(priority = task.priority)
+    }
+}
+
+@Composable
+private fun SampleDailyHabitsList() {
+    var workoutDone by remember { mutableStateOf(true) }
+    var readingDone by remember { mutableStateOf(true) }
+    var reviewsDone by remember { mutableStateOf(false) }
+    var waterGlasses by remember { mutableIntStateOf(6) }
+
+    val items = listOf(
+        Triple("Morning Workout", "12-day streak", workoutDone) to { workoutDone = !workoutDone },
+        Triple("Read 20 Pages", "5-day streak", readingDone) to { readingDone = !readingDone },
+        Triple("Review PRs", "8-day streak", reviewsDone) to { reviewsDone = !reviewsDone },
+        Triple("Drink 8 Glasses", "$waterGlasses / 8 glasses", waterGlasses >= 8) to {
+            waterGlasses = if (waterGlasses >= 8) 6 else waterGlasses + 1
+        }
+    )
+
+    PaperHairlineList {
+        items.forEachIndexed { index, (data, onToggle) ->
+            val (name, streak, checked) = data
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                // Time badge with schedule icon
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_schedule),
-                        contentDescription = null,
-                        tint = if (task.isCompleted) StOutline else StOnSurfaceVariant,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Text(
-                        text = defaultTime,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (task.isCompleted) StOutline else StOnSurfaceVariant
-                    )
-                }
-
-                // Category badge
-                TaskChip(
-                    label = defaultCategory,
-                    bgColor = StSurfaceContainerHigh,
-                    textColor = if (task.isCompleted) StOutline else StOnSurfaceVariant
-                )
-
-                // Priority badge
-                if (task.priority == TaskPriority.HIGH) {
-                    TaskChip(label = "High", bgColor = highPriorityBg, textColor = StError)
-                } else if (!task.isCompleted) {
-                    TaskChip(label = "Normal", bgColor = StSurfaceContainerHigh, textColor = StOnSurfaceVariant)
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun TaskChip(label: String, bgColor: Color, textColor: Color) {
-    Surface(shape = RoundedCornerShape(999.dp), color = bgColor) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-            color = textColor,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-        )
-    }
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// 6. Daily Habits — 2×2 grid with interactive toggles
-// ─────────────────────────────────────────────────────────────────────────────
-
-@Composable
-private fun DailyHabitsSection(modifier: Modifier = Modifier) {
-    var habit1Completed by remember { mutableStateOf(true) }  // Morning Workout — pre-completed
-    var habit2Completed by remember { mutableStateOf(true) }  // Read 20 Pages — pre-completed
-    var habit3Completed by remember { mutableStateOf(false) } // Review PRs — pending, interactive tap-to-complete
-
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        // Header with streak badge
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Daily Habits",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = StOnSurface
-            )
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = StTertiaryContainer.copy(alpha = 0.3f)
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_flame),
-                        contentDescription = null,
-                        tint = StTertiary,
-                        modifier = Modifier.size(12.dp)
-                    )
-                    Text(
-                        text = "12 Streak",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = StTertiary
-                    )
-                }
-            }
-        }
-
-        // 2×2 grid
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            HabitCard(
-                name = "Morning Workout",
-                streakLabel = "12-day streak",
-                iconRes = R.drawable.ic_fitness,
-                isCompleted = habit1Completed,
-                accentColor = StTertiary,
-                onToggle = { habit1Completed = !habit1Completed },
-                modifier = Modifier.weight(1f)
-            )
-            HabitCard(
-                name = "Read 20 Pages",
-                streakLabel = "5-day streak",
-                iconRes = R.drawable.ic_menu_book,
-                isCompleted = habit2Completed,
-                accentColor = StTertiary,
-                onToggle = { habit2Completed = !habit2Completed },
-                modifier = Modifier.weight(1f)
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-            // Pending tap-to-complete habit
-            HabitCard(
-                name = "Review PRs",
-                streakLabel = if (habit3Completed) "Completed • 9d streak" else "Tap to complete • 8d",
-                iconRes = R.drawable.ic_code,
-                isCompleted = habit3Completed,
-                accentColor = StTertiary,
-                onToggle = { habit3Completed = !habit3Completed },
-                modifier = Modifier.weight(1f)
-            )
-            // Counter habit (Hydration 6/8)
-            HydrationHabitCard(modifier = Modifier.weight(1f))
-        }
-    }
-}
-
-@Composable
-private fun HabitCard(
-    name: String,
-    streakLabel: String,
-    iconRes: Int,
-    isCompleted: Boolean,
-    accentColor: Color,
-    onToggle: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(StSurfaceContainerLow)
-            .clickable { onToggle() }
-            .padding(Spacing.smMd),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        if (isCompleted) StTertiaryContainer.copy(alpha = 0.4f)
-                        else StSurfaceContainerHigh
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(iconRes),
-                    contentDescription = null,
-                    tint = if (isCompleted) accentColor else StOnSurfaceVariant,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            // Completion indicator
-            Box(
-                modifier = Modifier
-                    .size(20.dp)
-                    .clip(CircleShape)
-                    .background(if (isCompleted) accentColor else StSurfaceContainerHighest),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isCompleted) {
-                    Icon(
-                        imageVector = ImageVector.vectorResource(R.drawable.ic_check),
-                        contentDescription = "Completed",
-                        tint = StOnTertiary,
-                        modifier = Modifier.size(12.dp)
-                    )
-                }
-            }
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = name,
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = StOnSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = streakLabel,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (isCompleted) accentColor else StOnSurfaceVariant
-            )
-        }
-    }
-}
-
-@Composable
-private fun HydrationHabitCard(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .background(StSurfaceContainerLow)
-            .padding(Spacing.smMd),
-        verticalArrangement = Arrangement.spacedBy(Spacing.sm)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(StSecondaryContainer.copy(alpha = 0.3f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_water_drop),
-                    contentDescription = null,
-                    tint = StSecondary,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Text(
-                text = "6/8",
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = StSecondary
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(
-                text = "Hydration",
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = StOnSurface
-            )
-            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(4.dp)
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(StSurfaceContainerHighest)
+                    .defaultMinSize(minHeight = 56.dp)
+                    .clickable(onClick = onToggle)
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth(0.75f)
-                        .fillMaxHeight()
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(StSecondary)
+                EditorialCheckbox(
+                    checked = checked,
+                    onCheckedChange = onToggle
                 )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            textDecoration = if (checked) TextDecoration.LineThrough else TextDecoration.None
+                        ),
+                        color = if (checked) {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        } else {
+                            MaterialTheme.colorScheme.onBackground
+                        }
+                    )
+                    Text(
+                        text = streak,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+            if (index < items.lastIndex) {
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.paperColors.line)
             }
         }
     }
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// 7. Quarterly Goals section
-// ─────────────────────────────────────────────────────────────────────────────
-
-private data class GoalItem(
-    val title: String,
-    val description: String,
-    val progress: Float,
-    val progressLabel: String,
-    val iconRes: Int,
-    val metaLeft: String,
-    val metaRight: String,
-    val accentColor: Color
-)
-
-private val defaultReferenceGoals = listOf(
-    GoalItem(
-        title = "Launch Mobile App MVP",
-        description = "TaskFlow Android Play Store deployment",
-        progress = 0.78f,
-        progressLabel = "78%",
-        iconRes = R.drawable.ic_flag,
-        metaLeft = "Core features done",
-        metaRight = "12 days left",
-        accentColor = StPrimary
-    ),
-    GoalItem(
-        title = "Read 12 Technical Books",
-        description = "Systems architecture & distributed design",
-        progress = 0.58f,
-        progressLabel = "7/12",
-        iconRes = R.drawable.ic_auto_stories,
-        metaLeft = "Designing Data-Intensive Apps",
-        metaRight = "5 books to go",
-        accentColor = StTertiary
-    ),
-)
-
 @Composable
-private fun QuarterlyGoalsSection(modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(Spacing.sm)) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Quarterly Goals",
-                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-                color = StOnSurface
-            )
-            Text(
-                text = "Q4 Targets",
-                style = MaterialTheme.typography.labelMedium,
-                color = StOnSurfaceVariant
-            )
-        }
-
-        // Goal cards
-        defaultReferenceGoals.forEach { goal ->
-            GoalCard(goal = goal)
-        }
-    }
-}
-
-@Composable
-private fun GoalCard(goal: GoalItem, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(StSurfaceContainerLow)
-            .padding(Spacing.smMd),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
-    ) {
-        // Title + progress label
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = goal.title,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Medium),
-                    color = StOnSurface
-                )
-                Text(
-                    text = goal.description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StOnSurfaceVariant
-                )
-            }
-            Text(
-                text = goal.progressLabel,
-                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                color = goal.accentColor
-            )
-        }
-        // Progress bar
-        Box(
+private fun GoalInFocusBlock(goal: Goal) {
+    val percent = (goal.progress * 100).toInt().coerceIn(0, 100)
+    Column(modifier = Modifier.fillMaxWidth()) {
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.paperColors.line)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(8.dp)
-                .clip(RoundedCornerShape(999.dp))
-                .background(StSurfaceContainerHighest)
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(goal.progress)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(goal.accentColor)
-            )
-        }
-        // Footer metadata
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+                .padding(vertical = Spacing.md),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(goal.iconRes),
-                    contentDescription = null,
-                    tint = StOnSurfaceVariant,
-                    modifier = Modifier.size(14.dp)
+                val dueText = goal.dueDate?.takeIf { it.isNotBlank() }
+                Text(
+                    text = if (dueText != null) "Due $dueText" else "Active goal",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = goal.metaLeft,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = StOnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    text = "$percent%",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground
                 )
             }
             Text(
-                text = goal.metaRight,
-                style = MaterialTheme.typography.labelSmall,
-                color = StOnSurfaceVariant
+                text = goal.title,
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onBackground
             )
+            Text(
+                text = "${goal.current} of ${goal.target} ${goal.unit}".trim(),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            EditorialProgressBar(progress = goal.progress)
         }
+        HorizontalDivider(thickness = 1.dp, color = MaterialTheme.paperColors.line)
     }
 }

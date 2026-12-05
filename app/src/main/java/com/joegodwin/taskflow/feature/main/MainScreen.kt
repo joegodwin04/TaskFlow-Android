@@ -1,30 +1,32 @@
 package com.joegodwin.taskflow.feature.main
 
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FabPosition
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -36,8 +38,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
@@ -59,12 +64,7 @@ import com.joegodwin.taskflow.feature.profile.ProfileScreen
 import com.joegodwin.taskflow.feature.reports.ReportsScreen
 import com.joegodwin.taskflow.feature.tasks.QuickAddTaskSheet
 import com.joegodwin.taskflow.feature.tasks.TasksScreen
-import com.joegodwin.taskflow.ui.theme.BorderSubtle
-import com.joegodwin.taskflow.ui.theme.StOnSurface
-import com.joegodwin.taskflow.ui.theme.StPrimary
-import com.joegodwin.taskflow.ui.theme.StSurface
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerLow
-import com.joegodwin.taskflow.ui.theme.StTextMuted
+import com.joegodwin.taskflow.ui.theme.paperColors
 import kotlinx.coroutines.launch
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -126,7 +126,6 @@ fun MainScreen(rootNavController: NavController) {
 
     // Shared FocusViewModel scoped to MainScreen so timer state survives tab switches
     val focusViewModel: FocusViewModel = viewModel()
-    val focusUiState by focusViewModel.uiState.collectAsState()
 
     // ── Quick-add sheet state ────────────────────────────────────────────────
     var showQuickAddSheet by remember { mutableStateOf(false) }
@@ -140,23 +139,37 @@ fun MainScreen(rootNavController: NavController) {
         currentRoute != Screen.Notifications.route
 
     Scaffold(
-        containerColor = StSurface,
-        snackbarHost   = { SnackbarHost(snackbarHostState) },
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost   = {
+            SnackbarHost(snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = MaterialTheme.shapes.medium,
+                    containerColor = MaterialTheme.colorScheme.inverseSurface,
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                    actionColor = MaterialTheme.colorScheme.inversePrimary
+                )
+            }
+        },
         floatingActionButton = {
             if (showQuickAddFab) {
-                // Quick-add FAB — Stitch spec: full-circle, 56 dp, primary cobalt fill with add (+) icon
+                // Paper Editorial squircle FAB (54 dp, 18 dp corner radius)
                 FloatingActionButton(
                     onClick = { showQuickAddSheet = true },
-                    shape = CircleShape,
-                    containerColor = StPrimary,
-                    contentColor = StOnSurface,
-                    modifier = Modifier.size(56.dp)
+                    shape = MaterialTheme.shapes.large,
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 2.dp,
+                        pressedElevation = 0.dp
+                    ),
+                    modifier = Modifier.size(54.dp)
                 ) {
                     Icon(
                         imageVector = ImageVector.vectorResource(R.drawable.ic_add),
                         contentDescription = "Quick add task",
-                        modifier = Modifier.size(28.dp),
-                        tint = StOnSurface
+                        modifier = Modifier.size(26.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary
                     )
                 }
             }
@@ -177,6 +190,7 @@ fun MainScreen(rootNavController: NavController) {
                 .padding(innerPadding)
         ) {
             composable(Screen.Home.route) {
+                val focusUiState by focusViewModel.uiState.collectAsState()
                 HomeScreen(
                     navController = rootNavController,
                     isFocusTimerRunning = focusUiState.isTimerRunning,
@@ -287,27 +301,21 @@ fun TaskFlowBottomBar(
     ) {
         HorizontalDivider(
             thickness = 1.dp,
-            color = BorderSubtle
+            color = MaterialTheme.paperColors.line
         )
 
         NavigationBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.navigationBars),
-            containerColor = StSurfaceContainerLow,
+            containerColor = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp
         ) {
             bottomNavItems.forEach { item ->
                 val isSelected = currentDestination?.hierarchy?.any { navDest ->
-                    navDest.route == item.screen.route || 
-                    (item.screen == Screen.Profile && navDest.route == Screen.Analytics.route)
+                    navDest.route == item.screen.route ||
+                        (item.screen == Screen.Profile && navDest.route == Screen.Analytics.route)
                 } == true
-
-                val iconSize by animateDpAsState(
-                    targetValue = if (isSelected) 26.dp else 24.dp,
-                    animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                    label = "iconSize_${item.label}"
-                )
 
                 NavigationBarItem(
                     selected = isSelected,
@@ -325,31 +333,46 @@ fun TaskFlowBottomBar(
                         }
                     },
                     icon = {
-                        Box(contentAlignment = Alignment.Center) {
+                        // Paper Editorial 52x28 dp 14 dp pill indicator
+                        Box(
+                            modifier = Modifier
+                                .width(52.dp)
+                                .height(28.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(
+                                    if (isSelected) MaterialTheme.paperColors.tint
+                                    else Color.Transparent
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
                             Icon(
                                 imageVector = ImageVector.vectorResource(
                                     id = if (isSelected) item.selectedIconRes
                                     else item.unselectedIconRes
                                 ),
                                 contentDescription = item.label,
-                                modifier = Modifier.size(iconSize),
-                                tint = if (isSelected) StPrimary else StTextMuted
+                                modifier = Modifier.size(20.dp),
+                                tint = if (isSelected) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     },
                     label = {
                         Text(
                             text = item.label,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) StPrimary else StTextMuted
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium
+                            ),
+                            color = if (isSelected) MaterialTheme.colorScheme.onSurface
+                            else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     },
                     colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor   = StPrimary,
-                        unselectedIconColor = StTextMuted,
-                        selectedTextColor   = StPrimary,
-                        unselectedTextColor = StTextMuted,
-                        indicatorColor      = StPrimary.copy(alpha = 0.12f)
+                        selectedIconColor   = MaterialTheme.colorScheme.primary,
+                        unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedTextColor   = MaterialTheme.colorScheme.onSurface,
+                        unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        indicatorColor      = Color.Transparent
                     ),
                     alwaysShowLabel = true
                 )

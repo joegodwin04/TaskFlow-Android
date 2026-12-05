@@ -38,4 +38,10 @@ object Spacing {
 
     /** 64 dp — full-screen empty state spacing. */
     val xxxl = 64.dp
+
+    /** 48 dp — minimum accessible touch target dimension. */
+    val minTouchTarget = 48.dp
+
+    /** 20 dp — standard horizontal page margin from Paper Editorial prototype. */
+    val screenHorizontal = 20.dp
 }

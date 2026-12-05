@@ -2,37 +2,30 @@ package com.joegodwin.taskflow.feature.profile
 
 import android.content.Intent
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -48,23 +41,32 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.joegodwin.taskflow.R
 import com.joegodwin.taskflow.core.di.RepositoryProvider
 import com.joegodwin.taskflow.core.navigation.AUTH_GRAPH_ROUTE
 import com.joegodwin.taskflow.core.navigation.MAIN_GRAPH_ROUTE
+import com.joegodwin.taskflow.core.ui.components.EditorialGroupHeader
+import com.joegodwin.taskflow.core.ui.components.EditorialSegmentedControl
+import com.joegodwin.taskflow.core.ui.components.LoadingState
+import com.joegodwin.taskflow.core.ui.components.TaskFlowCard
+import com.joegodwin.taskflow.core.ui.components.TaskFlowOutlineButton
+import com.joegodwin.taskflow.core.ui.components.TaskFlowPrimaryButton
+import com.joegodwin.taskflow.ui.theme.FrauncesFontFamily
 import com.joegodwin.taskflow.ui.theme.Spacing
-import com.joegodwin.taskflow.ui.theme.StOnSurface
-import com.joegodwin.taskflow.ui.theme.StOnSurfaceVariant
-import com.joegodwin.taskflow.ui.theme.StPrimary
-import com.joegodwin.taskflow.ui.theme.StSurface
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHigh
-import com.joegodwin.taskflow.ui.theme.StatusError
+import com.joegodwin.taskflow.ui.theme.TaskFlowThemePreferences
+import com.joegodwin.taskflow.ui.theme.ThemeMode
+import com.joegodwin.taskflow.ui.theme.paperColors
 import kotlinx.coroutines.launch
 
+/**
+ * Profile Screen — Paper Editorial Refined layout.
+ * Fits within a standard Android viewport without unnecessary scrolling while keeping
+ * bottom-right FAB clearance and automatic scroll fallback on smaller screens.
+ */
 @Composable
 fun ProfileScreen(
     navController: NavController,
@@ -72,7 +74,7 @@ fun ProfileScreen(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
-    
+
     val viewModel: ProfileViewModel = viewModel(
         factory = ProfileViewModelFactory(
             RepositoryProvider.getAuthRepository(context),
@@ -84,244 +86,282 @@ fun ProfileScreen(
     val uiState by viewModel.uiState.collectAsState()
     var isSigningOut by remember { mutableStateOf(false) }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(StSurface)
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = Spacing.xl)
-        ) {
-            // Top Bar
-            Row(
-                modifier = Modifier
+        if (uiState.isLoading && uiState.user == null) {
+            LoadingState(
+                modifier = Modifier.fillMaxSize(),
+                isFullScreen = true,
+                showSkeleton = true
+            )
+        } else {
+            // Compact screens fit cleanly without scrolling; shorter viewports or error states enable scroll.
+            val needsScroll = maxHeight < 700.dp ||
+                (uiState.errorMessage != null && maxHeight < 740.dp)
+
+            val contentModifier = if (needsScroll) {
+                Modifier
                     .fillMaxWidth()
-                    .background(StSurfaceContainerHigh.copy(alpha = 0.92f))
-                    .statusBarsPadding()
-                    .height(64.dp)
-                    .padding(horizontal = Spacing.md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Profile",
-                    style = MaterialTheme.typography.headlineSmall,
-                    color = StOnSurface,
-                    fontWeight = FontWeight.SemiBold
-                )
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.screenHorizontal)
+                    .padding(top = Spacing.xs, bottom = 84.dp)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(horizontal = Spacing.screenHorizontal)
+                    .padding(top = Spacing.xs, bottom = Spacing.smMd)
             }
 
-            if (uiState.isLoading) {
-                Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = StPrimary)
+            Column(modifier = contentModifier) {
+                Text(
+                    text = "Profile",
+                    style = MaterialTheme.typography.headlineLarge,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+
+                Spacer(modifier = Modifier.height(Spacing.sm))
+
+                // User identity block
+                val displayName = uiState.user?.name?.takeIf { it.isNotBlank() } ?: "TaskFlow User"
+                val initials = remember(displayName) {
+                    val parts = displayName.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }
+                    when {
+                        parts.size >= 2 -> "${parts.first().first()}${parts.last().first()}".uppercase()
+                        parts.isNotEmpty() -> parts.first().take(1).uppercase()
+                        else -> "TF"
+                    }
                 }
-            } else {
-                // A. Profile Header
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(Spacing.md),
-                    horizontalAlignment = Alignment.CenterHorizontally
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.smMd)
                 ) {
-                    val initials = remember(uiState.user?.name) {
-                        val parts = uiState.user?.name?.trim()?.split(Regex("\\s+"))?.filter { it.isNotEmpty() }.orEmpty()
-                        when {
-                            parts.size >= 2 -> "${parts[0].first().uppercaseChar()}${parts[1].first().uppercaseChar()}"
-                            parts.size == 1 -> parts[0].take(2).uppercase()
-                            else -> "TF"
-                        }
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.paperColors.tint)
+                            .border(1.dp, MaterialTheme.paperColors.line, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = initials,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = FrauncesFontFamily,
+                                fontWeight = FontWeight.SemiBold
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
 
-                    Surface(
-                        modifier = Modifier.size(80.dp),
-                        shape = CircleShape,
-                        color = StPrimary
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = initials,
-                                style = MaterialTheme.typography.headlineMedium,
-                                color = StOnSurface,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = displayName,
+                            style = MaterialTheme.typography.headlineSmall,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val emailOrGuest = buildString {
+                            val email = uiState.user?.email.orEmpty()
+                            if (email.isNotBlank()) append(email)
+                            if (uiState.user?.isGuest == true) {
+                                if (isNotEmpty()) append(" · ")
+                                append("Guest session")
+                            }
+                        }.ifBlank { "Signed in" }
+
+                        Text(
+                            text = emailOrGuest,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
-                    Spacer(Modifier.height(Spacing.md))
-                    Text(
-                        text = uiState.user?.name ?: "TaskFlow User",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = StOnSurface,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = uiState.user?.email ?: "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = StOnSurfaceVariant
-                    )
                 }
 
-                Spacer(Modifier.height(Spacing.md))
+                Spacer(modifier = Modifier.height(Spacing.smMd))
 
-                // Analytics Card
-                Card(
+                // Appearance section (.lst2 hairline row with Mode segmented control)
+                EditorialGroupHeader(title = "Appearance")
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = Spacing.md)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable { onNavigateToAnalytics() },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = StSurfaceContainerHigh)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = "Mode",
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                    EditorialSegmentedControl(
+                        options = listOf(
+                            ThemeMode.LIGHT to ThemeMode.LIGHT.label,
+                            ThemeMode.DARK to ThemeMode.DARK.label,
+                            ThemeMode.SYSTEM to ThemeMode.SYSTEM.label
+                        ),
+                        selected = TaskFlowThemePreferences.mode,
+                        onSelect = { TaskFlowThemePreferences.mode = it }
+                    )
+                }
+
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.paperColors.line)
+
+                Spacer(modifier = Modifier.height(Spacing.smMd))
+
+                // Insights / Analytics entry
+                EditorialGroupHeader(title = "Insights")
+                Spacer(modifier = Modifier.height(4.dp))
+
+                TaskFlowCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = onNavigateToAnalytics,
+                    contentPadding = Spacing.smMd
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(Spacing.md),
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.smMd)
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = StPrimary.copy(alpha = 0.16f),
-                            modifier = Modifier.size(42.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.paperColors.tint),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    imageVector = ImageVector.vectorResource(R.drawable.ic_dashboard),
-                                    contentDescription = null,
-                                    tint = StPrimary,
-                                    modifier = Modifier.size(24.dp)
+                            Icon(
+                                imageVector = ImageVector.vectorResource(R.drawable.ic_dashboard),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Analytics Dashboard",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "Weekly activity, categories & goals",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = ImageVector.vectorResource(R.drawable.ic_chevron_right),
+                            contentDescription = "Open analytics",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(Spacing.smMd))
+
+                // Progress Report PDF generator
+                EditorialGroupHeader(title = "Reports & export")
+                Spacer(modifier = Modifier.height(4.dp))
+
+                TaskFlowCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentPadding = Spacing.smMd
+                ) {
+                    Text(
+                        text = "Progress Report",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontFamily = FrauncesFontFamily,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Generate a PDF summarizing your completed tasks and active goals.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(Spacing.sm))
+
+                    TaskFlowPrimaryButton(
+                        text = "Generate PDF Report",
+                        isLoading = uiState.isGeneratingPdf,
+                        onClick = {
+                            viewModel.generateProgressReport(context) { uri ->
+                                val intent = Intent(Intent.ACTION_SEND).apply {
+                                    type = "application/pdf"
+                                    putExtra(Intent.EXTRA_STREAM, uri)
+                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                }
+                                context.startActivity(
+                                    Intent.createChooser(intent, "Share Progress Report")
                                 )
                             }
                         }
-                        Spacer(Modifier.width(Spacing.md))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("Analytics Dashboard", style = MaterialTheme.typography.titleMedium, color = StOnSurface)
-                            Text("View weekly activity & metrics", style = MaterialTheme.typography.bodySmall, color = StOnSurfaceVariant)
-                        }
-                        Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = null, tint = StOnSurfaceVariant, modifier = Modifier.size(20.dp))
+                    )
+
+                    if (uiState.errorMessage != null) {
+                        Spacer(modifier = Modifier.height(Spacing.xs))
+                        Text(
+                            text = uiState.errorMessage!!,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
                     }
                 }
 
-                Spacer(Modifier.height(Spacing.lg))
+                Spacer(modifier = Modifier.height(Spacing.smMd))
 
-                // B. Account & Security
-                Text(
-                    text = "Account & Security",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = StPrimary,
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                // Account & About unboxed hairline rows
+                EditorialGroupHeader(title = "Account")
+                Spacer(modifier = Modifier.height(2.dp))
+
+                ProfileEditorialRow(
+                    icon = Icons.Default.Person,
+                    title = "Account Type",
+                    subtitle = if (uiState.user?.isGuest == true) "Guest Session" else "TaskFlow Account"
                 )
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = StSurfaceContainerHigh)
-                ) {
-                    Column {
-                        ProfileRowItem(icon = Icons.Default.Person, title = "Account Type", subtitle = if (uiState.user?.isGuest == true) "Guest Session" else "TaskFlow Account")
-                        HorizontalDivider(color = StSurface)
-                        ProfileRowItem(icon = Icons.Default.Lock, title = "Security", subtitle = "Password management via web app only")
-                    }
-                }
-
-                Spacer(Modifier.height(Spacing.lg))
-
-                // C. Progress Report
-                Text(
-                    text = "Progress Report",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = StPrimary,
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.paperColors.line)
+                ProfileEditorialRow(
+                    icon = Icons.Default.Info,
+                    title = "TaskFlow Version",
+                    subtitle = "1.0.0"
                 )
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = StSurfaceContainerHigh)
-                ) {
-                    Column(modifier = Modifier.padding(Spacing.md)) {
-                        Text("Export your progress", style = MaterialTheme.typography.titleMedium, color = StOnSurface)
-                        Spacer(Modifier.height(Spacing.xs))
-                        Text("Generate a PDF summarizing your completed tasks and active goals.", style = MaterialTheme.typography.bodySmall, color = StOnSurfaceVariant)
-                        Spacer(Modifier.height(Spacing.md))
-                        
-                        Button(
-                            onClick = {
-                                viewModel.generateProgressReport(context) { uri ->
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "application/pdf"
-                                        putExtra(Intent.EXTRA_STREAM, uri)
-                                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, "Share Progress Report"))
-                                }
-                            },
-                            enabled = !uiState.isGeneratingPdf,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(containerColor = StPrimary)
-                        ) {
-                            if (uiState.isGeneratingPdf) {
-                                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = StOnSurface, strokeWidth = 2.dp)
-                                Spacer(Modifier.width(8.dp))
-                                Text("Generating...")
-                            } else {
-                                Text("Generate PDF Report")
-                            }
-                        }
+                HorizontalDivider(thickness = 1.dp, color = MaterialTheme.paperColors.line)
 
-                        if (uiState.errorMessage != null) {
-                            Spacer(Modifier.height(Spacing.sm))
-                            Text(
-                                text = uiState.errorMessage!!,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = StatusError
-                            )
-                        }
-                    }
-                }
+                Spacer(modifier = Modifier.height(Spacing.smMd))
 
-                Spacer(Modifier.height(Spacing.lg))
-
-                // D. About
-                Text(
-                    text = "About",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = StPrimary,
-                    modifier = Modifier.padding(horizontal = Spacing.md, vertical = Spacing.sm)
-                )
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = Spacing.md),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = StSurfaceContainerHigh)
-                ) {
-                    ProfileRowItem(icon = Icons.Default.Info, title = "TaskFlow Version", subtitle = "1.0.0")
-                }
-
-                Spacer(Modifier.height(Spacing.xl))
-
-                // Sign Out
-                Button(
-                    onClick = {
-                        isSigningOut = true
-                        coroutineScope.launch {
-                            RepositoryProvider.getAuthRepository(context).logout()
-                            RepositoryProvider.clearAllCaches(context)
-                            navController.navigate(AUTH_GRAPH_ROUTE) {
-                                popUpTo(MAIN_GRAPH_ROUTE) { inclusive = true }
-                            }
-                        }
-                    },
-                    enabled = !isSigningOut,
+                // Leave right-side clearance for MainScreen's Quick-Add FAB when non-scrolling
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = Spacing.md)
-                        .height(50.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = StatusError,
-                        contentColor = StOnSurface
-                    )
+                        .padding(end = if (needsScroll) 0.dp else 68.dp)
                 ) {
-                    if (isSigningOut) {
-                        CircularProgressIndicator(modifier = Modifier.size(20.dp), color = StOnSurface, strokeWidth = 2.dp)
-                    } else {
-                        Text(text = "Sign Out", fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    }
+                    TaskFlowOutlineButton(
+                        text = if (isSigningOut) "Signing out..." else "Sign out",
+                        enabled = !isSigningOut,
+                        isDestructive = true,
+                        onClick = {
+                            isSigningOut = true
+                            coroutineScope.launch {
+                                RepositoryProvider.getAuthRepository(context).logout()
+                                RepositoryProvider.clearAllCaches(context)
+                                navController.navigate(AUTH_GRAPH_ROUTE) {
+                                    popUpTo(MAIN_GRAPH_ROUTE) { inclusive = true }
+                                }
+                            }
+                        }
+                    )
                 }
             }
         }
@@ -329,16 +369,36 @@ fun ProfileScreen(
 }
 
 @Composable
-private fun ProfileRowItem(icon: ImageVector, title: String, subtitle: String) {
+private fun ProfileEditorialRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String
+) {
     Row(
-        modifier = Modifier.fillMaxWidth().padding(Spacing.md),
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .padding(vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(imageVector = icon, contentDescription = null, tint = StOnSurfaceVariant, modifier = Modifier.size(24.dp))
-        Spacer(Modifier.width(Spacing.md))
-        Column {
-            Text(text = title, style = MaterialTheme.typography.bodyLarge, color = StOnSurface)
-            Text(text = subtitle, style = MaterialTheme.typography.bodySmall, color = StOnSurfaceVariant)
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(Spacing.smMd))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }

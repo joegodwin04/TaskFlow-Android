@@ -1,50 +1,44 @@
 package com.joegodwin.taskflow.feature.focus
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -53,28 +47,30 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.joegodwin.taskflow.R
-import com.joegodwin.taskflow.ui.theme.ChartPurple
+import com.joegodwin.taskflow.core.ui.components.EditorialGroupHeader
+import com.joegodwin.taskflow.core.ui.components.EditorialPillChip
+import com.joegodwin.taskflow.core.ui.components.EditorialSegmentedControl
+import com.joegodwin.taskflow.core.ui.components.EditorialStatItem
+import com.joegodwin.taskflow.core.ui.components.EditorialStatStrip
+import com.joegodwin.taskflow.core.ui.components.EditorialTopBar
+import com.joegodwin.taskflow.core.ui.components.TaskFlowCard
+import com.joegodwin.taskflow.core.ui.components.TaskFlowOutlineButton
+import com.joegodwin.taskflow.core.ui.components.TaskFlowPrimaryButton
+import com.joegodwin.taskflow.ui.theme.FrauncesFontFamily
 import com.joegodwin.taskflow.ui.theme.Spacing
-import com.joegodwin.taskflow.ui.theme.StOnSurface
-import com.joegodwin.taskflow.ui.theme.StOnSurfaceVariant
-import com.joegodwin.taskflow.ui.theme.StOutlineVariant
-import com.joegodwin.taskflow.ui.theme.StPrimary
-import com.joegodwin.taskflow.ui.theme.StSurface
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainer
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHigh
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerHighest
-import com.joegodwin.taskflow.ui.theme.StSurfaceContainerLow
-import com.joegodwin.taskflow.ui.theme.StTertiary
-import com.joegodwin.taskflow.ui.theme.StTextMuted
+import com.joegodwin.taskflow.ui.theme.paperColors
 
+/**
+ * Focus / Pomodoro Timer Screen — Paper Editorial Refined layout.
+ * Fits within a single Android viewport without unnecessary scrolling, while
+ * falling back to vertical scroll only on genuinely short screens or when a completion banner expands.
+ */
 @Composable
 fun FocusScreen(
     onNavigateBack: () -> Unit = {},
@@ -84,7 +80,6 @@ fun FocusScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = LocalHapticFeedback.current
 
-    // Sync timer with elapsedRealtime whenever screen resumes from background
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
@@ -92,484 +87,346 @@ fun FocusScreen(
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
-
-    LaunchedEffect(uiState.completionMessage) {
-        if (uiState.completionMessage != null) {
-            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
-    val accentColor = when (uiState.mode) {
-        FocusMode.FOCUS -> StPrimary
-        FocusMode.SHORT_BREAK -> StTertiary
-        FocusMode.LONG_BREAK -> ChartPurple
+    val isBreak = uiState.mode != FocusMode.FOCUS
+    val accentColor = if (isBreak) {
+        MaterialTheme.paperColors.chartSecondary
+    } else {
+        MaterialTheme.colorScheme.primary
     }
+    val trackColor = MaterialTheme.paperColors.line
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(StSurface)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(top = 72.dp, bottom = Spacing.xl, start = Spacing.md, end = Spacing.md),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            // ── Mode selector ────────────────────────────────────────────────
-            ModeSelectorRow(
-                selectedMode = uiState.mode,
-                accentColor = accentColor,
-                onSelectMode = viewModel::selectMode
-            )
-
-            Spacer(Modifier.height(Spacing.md))
-
-            // ── Completion banner ────────────────────────────────────────────
-            AnimatedVisibility(
-                visible = uiState.completionMessage != null,
-                enter = fadeIn(),
-                exit = fadeOut()
-            ) {
-                uiState.completionMessage?.let { message ->
-                    CompletionBanner(
-                        message = message,
-                        accentColor = accentColor,
-                        onDismiss = viewModel::dismissCompletionMessage,
-                        modifier = Modifier.padding(bottom = Spacing.md)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(Spacing.sm))
-
-            // ── Circular countdown timer ─────────────────────────────────────
-            CircularCountdownTimer(
-                formattedTime = uiState.formattedTime,
-                progress = uiState.progress,
-                modeLabel = uiState.mode.label.uppercase(),
-                statusLabel = when {
-                    uiState.isTimerRunning -> "In progress"
-                    uiState.hasStarted -> "Paused"
-                    else -> "${uiState.selectedDurationMinutes} min session"
-                },
-                accentColor = accentColor
-            )
-
-            Spacer(Modifier.height(Spacing.lg))
-
-            // ── Duration presets (customizable when idle) ────────────────────
-            DurationPresetRow(
-                presets = uiState.mode.presetMinutes,
-                selectedMinutes = uiState.selectedDurationMinutes,
-                enabled = !uiState.isTimerRunning,
-                accentColor = accentColor,
-                onSelectDuration = viewModel::selectDuration
-            )
-
-            Spacer(Modifier.height(Spacing.lg))
-
-            // ── Primary Controls: Start/Pause + Reset ────────────────────────
-            TimerControlsRow(
-                isRunning = uiState.isTimerRunning,
-                hasStarted = uiState.hasStarted,
-                accentColor = accentColor,
-                onToggleStartPause = viewModel::toggleStartPause,
-                onReset = viewModel::resetTimer
-            )
-
-            Spacer(Modifier.height(Spacing.xl))
-
-            // ── Session stats card ───────────────────────────────────────────
-            FocusSessionStatsCard(
-                completedSessions = uiState.completedSessions,
-                totalFocusMinutes = uiState.totalFocusMinutes,
-                accentColor = accentColor
-            )
-        }
-
-        // ── Fixed top-bar ────────────────────────────────────────────────────
-        FocusTopBar(
-            onNavigateBack = onNavigateBack,
-            modifier = Modifier
-                .fillMaxWidth()
-                .align(Alignment.TopCenter)
-        )
-    }
-}
-
-@Composable
-private fun FocusTopBar(
-    onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier
-            .background(StSurfaceContainerHigh.copy(alpha = 0.92f))
-            .statusBarsPadding()
-            .height(64.dp)
-            .padding(horizontal = Spacing.sm),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        IconButton(
-            onClick = onNavigateBack,
-            modifier = Modifier.size(48.dp)
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(R.drawable.ic_arrow_back),
-                contentDescription = "Back",
-                tint = StOnSurface,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-        Spacer(Modifier.width(Spacing.xs))
-        Text(
-            text = "Focus Timer",
-            style = MaterialTheme.typography.headlineSmall,
-            color = StOnSurface,
-            fontWeight = FontWeight.SemiBold
-        )
-    }
-}
-
-@Composable
-private fun ModeSelectorRow(
-    selectedMode: FocusMode,
-    accentColor: Color,
-    onSelectMode: (FocusMode) -> Unit
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        color = StSurfaceContainerLow,
-        border = BorderStroke(1.dp, StOutlineVariant.copy(alpha = 0.4f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            FocusMode.entries.forEach { mode ->
-                val isSelected = mode == selectedMode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(
-                            if (isSelected) accentColor.copy(alpha = 0.18f)
-                            else Color.Transparent
-                        )
-                        .clickable { onSelectMode(mode) }
-                        .padding(vertical = 10.dp, horizontal = 6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (isSelected) accentColor else StOnSurfaceVariant,
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CircularCountdownTimer(
-    formattedTime: String,
-    progress: Float,
-    modeLabel: String,
-    statusLabel: String,
-    accentColor: Color
-) {
     val animatedProgress by animateFloatAsState(
-        targetValue = progress,
+        targetValue = uiState.progress,
+        animationSpec = tween(durationMillis = 300, easing = LinearEasing),
+        label = "focus_ring_progress"
+    )
+    val calmFadeAlpha by animateFloatAsState(
+        targetValue = if (uiState.isTimerRunning) 0.45f else 1f,
         animationSpec = tween(durationMillis = 250),
-        label = "timerProgress"
+        label = "focus_calm_fade"
     )
 
-    Box(
-        modifier = Modifier.size(264.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val strokeWidth = 14.dp.toPx()
-            // Background track
-            drawArc(
-                color = StSurfaceContainerHighest,
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-            // Outer subtle glow arc
-            drawArc(
-                color = accentColor.copy(alpha = 0.16f),
-                startAngle = -90f,
-                sweepAngle = 360f * animatedProgress,
-                useCenter = false,
-                style = Stroke(width = strokeWidth + 8.dp.toPx(), cap = StrokeCap.Round)
-            )
-            // Active progress arc
-            drawArc(
-                color = accentColor,
-                startAngle = -90f,
-                sweepAngle = 360f * animatedProgress,
-                useCenter = false,
-                style = Stroke(width = strokeWidth, cap = StrokeCap.Round)
-            )
-        }
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = modeLabel,
-                style = MaterialTheme.typography.labelMedium,
-                color = accentColor,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.2.sp
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = formattedTime,
-                style = MaterialTheme.typography.displayLarge.copy(
-                    fontSize = 54.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFeatureSettings = "tnum"
-                ),
-                color = StOnSurface
-            )
-            Spacer(Modifier.height(6.dp))
-            Text(
-                text = statusLabel,
-                style = MaterialTheme.typography.bodySmall,
-                color = StOnSurfaceVariant
-            )
-        }
+    val sessionStepInCycle = (uiState.completedSessions % 4)
+    val stateLabel = when {
+        uiState.isTimerRunning && isBreak -> "Breathe"
+        uiState.isTimerRunning -> "Focusing"
+        uiState.hasStarted && uiState.remainingMillis > 0L -> "Paused"
+        uiState.remainingMillis == 0L -> "Complete"
+        else -> "Ready"
     }
-}
 
-@Composable
-private fun DurationPresetRow(
-    presets: List<Int>,
-    selectedMinutes: Int,
-    enabled: Boolean,
-    accentColor: Color,
-    onSelectDuration: (Int) -> Unit
-) {
     Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        Text(
-            text = if (enabled) "Session Duration" else "Duration locked while running",
-            style = MaterialTheme.typography.labelMedium,
-            color = StTextMuted
+        EditorialTopBar(
+            title = "Focus",
+            onNavigateBack = onNavigateBack
         )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
         ) {
-            presets.forEach { minutes ->
-                val isSelected = minutes == selectedMinutes
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = when {
-                        isSelected -> accentColor.copy(alpha = 0.2f)
-                        else -> StSurfaceContainer
+            val isCompact = maxHeight < 600.dp
+            val needsScroll = maxHeight < 530.dp ||
+                (uiState.completionMessage != null && maxHeight < 640.dp)
+            val ringSize = when {
+                maxHeight < 560.dp -> 172.dp
+                maxHeight < 650.dp -> 196.dp
+                else -> 212.dp
+            }
+            val timerFontSize = if (maxHeight < 560.dp) 44.sp else 50.sp
+
+            val bodyModifier = if (needsScroll) {
+                Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = Spacing.screenHorizontal, vertical = Spacing.xs)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight()
+                    .padding(horizontal = Spacing.screenHorizontal, vertical = Spacing.xs)
+            }
+
+            Column(
+                modifier = bodyModifier,
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = if (isBreak) {
+                        "Step away from the screen for a moment."
+                    } else {
+                        "One thing at a time."
                     },
-                    border = BorderStroke(
-                        width = 1.dp,
-                        color = if (isSelected) accentColor else StOutlineVariant.copy(alpha = 0.4f)
-                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .clickable(enabled = enabled) { onSelectDuration(minutes) }
+                        .fillMaxWidth()
+                        .padding(bottom = if (isCompact) Spacing.sm else Spacing.smMd)
+                )
+
+                // Mode segmented control
+                EditorialSegmentedControl(
+                    options = listOf(
+                        FocusMode.FOCUS to "Focus",
+                        FocusMode.SHORT_BREAK to "Short break",
+                        FocusMode.LONG_BREAK to "Long break"
+                    ),
+                    selected = uiState.mode,
+                    onSelect = { viewModel.selectMode(it) },
+                    fillWidth = true
+                )
+
+                Spacer(modifier = Modifier.height(if (isCompact) Spacing.smMd else Spacing.md))
+
+                // Crisp Editorial Timer Ring sized responsively to viewport
+                Box(
+                    modifier = Modifier.size(ringSize),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = "${minutes}m",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = when {
-                            !enabled && !isSelected -> StTextMuted.copy(alpha = 0.5f)
-                            isSelected -> accentColor
-                            else -> StOnSurfaceVariant
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val strokePx = 10.dp.toPx()
+                        val diameter = size.minDimension - strokePx
+                        val topLeft = Offset(strokePx / 2f, strokePx / 2f)
+                        val arcSize = Size(diameter, diameter)
+
+                        drawArc(
+                            color = trackColor,
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+
+                        drawArc(
+                            color = accentColor,
+                            startAngle = -90f,
+                            sweepAngle = 360f * animatedProgress,
+                            useCenter = false,
+                            topLeft = topLeft,
+                            size = arcSize,
+                            style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                        )
+                    }
+
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = uiState.formattedTime,
+                            fontFamily = FrauncesFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = timerFontSize,
+                            lineHeight = timerFontSize,
+                            letterSpacing = (-1).sp,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            style = MaterialTheme.typography.displayLarge.copy(
+                                fontFeatureSettings = "tnum"
+                            )
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = stateLabel,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(Spacing.smMd))
+
+                // 4-session progress bars + caption
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    repeat(4) { index ->
+                        val barColor = when {
+                            index < sessionStepInCycle -> MaterialTheme.colorScheme.primary
+                            index == sessionStepInCycle && !isBreak ->
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.42f)
+                            else -> MaterialTheme.paperColors.line
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(width = 24.dp, height = 4.dp)
+                                .clip(CircleShape)
+                                .background(barColor)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = if (isBreak) {
+                        "${uiState.completedSessions} completed today"
+                    } else {
+                        "Session ${sessionStepInCycle + 1} of 4"
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                // Completion banner
+                AnimatedVisibility(
+                    visible = uiState.completionMessage != null,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically()
+                ) {
+                    uiState.completionMessage?.let { message ->
+                        TaskFlowCard(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = Spacing.smMd),
+                            containerColor = MaterialTheme.paperColors.tint,
+                            borderColor = accentColor.copy(alpha = 0.45f),
+                            contentPadding = Spacing.smMd
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                            ) {
+                                Icon(
+                                    imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
+                                    contentDescription = null,
+                                    tint = accentColor,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                                Text(
+                                    text = message,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TaskFlowOutlineButton(
+                                    text = "Dismiss",
+                                    onClick = { viewModel.dismissCompletionMessage() },
+                                    fillWidth = false
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(if (isCompact) Spacing.smMd else Spacing.md))
+
+                // Primary controls row: Reset + Start/Pause/Resume
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(Spacing.smMd, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    TaskFlowOutlineButton(
+                        text = "Reset",
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.resetTimer()
                         },
-                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                        enabled = uiState.hasStarted ||
+                            uiState.isTimerRunning ||
+                            uiState.remainingMillis < uiState.totalDurationMillis,
+                        fillWidth = false
+                    )
+
+                    val primaryLabel = when {
+                        uiState.isTimerRunning -> "Pause"
+                        uiState.hasStarted && uiState.remainingMillis > 0L -> "Resume"
+                        else -> "Start"
+                    }
+
+                    TaskFlowPrimaryButton(
+                        text = primaryLabel,
+                        onClick = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            viewModel.toggleStartPause()
+                        },
+                        fillWidth = false,
+                        containerColor = accentColor,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.width(148.dp)
                     )
                 }
-            }
-        }
-    }
-}
 
-@Composable
-private fun TimerControlsRow(
-    isRunning: Boolean,
-    hasStarted: Boolean,
-    accentColor: Color,
-    onToggleStartPause: () -> Unit,
-    onReset: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Button(
-            onClick = onToggleStartPause,
-            shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(
-                containerColor = accentColor,
-                contentColor = StOnSurface
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .height(52.dp)
-        ) {
-            Icon(
-                imageVector = ImageVector.vectorResource(
-                    id = if (isRunning) R.drawable.ic_pause else R.drawable.ic_play_arrow
-                ),
-                contentDescription = null,
-                modifier = Modifier.size(22.dp)
-            )
-            Spacer(Modifier.width(8.dp))
-            Text(
-                text = when {
-                    isRunning -> "Pause"
-                    hasStarted -> "Resume"
-                    else -> "Start"
-                },
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
+                if (!needsScroll) {
+                    Spacer(modifier = Modifier.weight(1f))
+                } else {
+                    Spacer(modifier = Modifier.height(Spacing.md))
+                }
 
-        OutlinedButton(
-            onClick = onReset,
-            shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, StOutlineVariant),
-            colors = ButtonDefaults.outlinedButtonColors(contentColor = StOnSurfaceVariant),
-            modifier = Modifier.height(52.dp)
-        ) {
-            Text(
-                text = "Reset",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 8.dp)
-            )
-        }
-    }
-}
+                // Calm secondary settings & stats anchored cleanly inside viewport
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .alpha(calmFadeAlpha),
+                    verticalArrangement = Arrangement.spacedBy(Spacing.sm)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        EditorialGroupHeader(title = "Duration")
+                        if (uiState.isTimerRunning) {
+                            Text(
+                                text = "Locked while running",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
 
-@Composable
-private fun CompletionBanner(
-    message: String,
-    accentColor: Color,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = accentColor.copy(alpha = 0.14f)),
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.45f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = Spacing.md, vertical = Spacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
-            ) {
-                Icon(
-                    imageVector = ImageVector.vectorResource(R.drawable.ic_check_circle),
-                    contentDescription = null,
-                    tint = accentColor,
-                    modifier = Modifier.size(20.dp)
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = StOnSurface
-                )
-            }
-            TextButton(onClick = onDismiss) {
-                Text("Dismiss", color = accentColor)
-            }
-        }
-    }
-}
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(Spacing.sm)
+                    ) {
+                        uiState.mode.presetMinutes.forEach { minutes ->
+                            val selected = uiState.selectedDurationMinutes == minutes
+                            Box(modifier = Modifier.weight(1f)) {
+                                EditorialPillChip(
+                                    text = "${minutes}m",
+                                    selected = selected,
+                                    onClick = {
+                                        if (!uiState.isTimerRunning) {
+                                            viewModel.selectDuration(minutes)
+                                        }
+                                    },
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    }
 
-@Composable
-private fun FocusSessionStatsCard(
-    completedSessions: Int,
-    totalFocusMinutes: Int,
-    accentColor: Color
-) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = StSurfaceContainerLow),
-        border = BorderStroke(1.dp, StOutlineVariant.copy(alpha = 0.35f))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(Spacing.md),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "$completedSessions",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = accentColor,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Sessions Completed",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = StOnSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-            }
+                    EditorialGroupHeader(
+                        title = "Today",
+                        modifier = Modifier.padding(top = 2.dp)
+                    )
 
-            Box(
-                modifier = Modifier
-                    .width(1.dp)
-                    .height(36.dp)
-                    .background(StOutlineVariant.copy(alpha = 0.5f))
-            )
+                    EditorialStatStrip(
+                        items = listOf(
+                            EditorialStatItem(
+                                value = "${uiState.completedSessions}",
+                                label = "Sessions completed"
+                            ),
+                            EditorialStatItem(
+                                value = "${uiState.totalFocusMinutes}m",
+                                label = "Focused time"
+                            )
+                        )
+                    )
+                }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    text = "${totalFocusMinutes}m",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = StOnSurface,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Focused Time",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = StOnSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
+                Spacer(modifier = Modifier.height(Spacing.smMd))
             }
         }
     }
